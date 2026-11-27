@@ -1,8 +1,40 @@
 # Claude Code Experiments
 
-A collection of terminal-based Python games and simulations created with Claude Code.
+A collection of Python games, simulations and browser toys created with Claude Code.
 
 ## Projects
+
+### 🐠 [Photoquarium](./photoquarium)
+
+A photoreal take on asciiquarium: the same cast (fish, shark, whale, ship, ducks, swan, submarine, sea monster, castle, kelp) made from real Wikimedia Commons photos, animated with WebGL. Everything is in one self-contained HTML file (~1.1 MB, works offline).
+
+- Fish bend as they swim (shader body-wave); mantas flap, jellyfish pulse, kelp and corals sway
+- Schooling fish, a shark that hunts, click to drop food
+- **Classic** (ocean) and **Reef** scenes; day/dusk/night lighting follows your clock
+- God rays, caustics, depth fog and blur, glow, optional synthesized ambient sound
+- Hotkeys for every visitor, settings panel, in-app photo credits
+
+**Quick start:**
+```bash
+cd photoquarium
+./photoquarium            # minimal resizable Chrome app window
+./photoquarium --kiosk    # borderless fullscreen
+open photoquarium.html    # or just open the file
+```
+
+### 🟩 [Matrix Rain](./cmatrix)
+
+cmatrix in the browser with real depth: four layers of falling mirrored katakana, from soft-focus far layers to sharp near ones, with bright glowing heads. One ~30 KB WebGL2 HTML file.
+
+- cmatrix keys: `0`–`9` speed, `!@#$%^&` colours, `p` pause, `q` quit
+- Extras: rainbow, 3D/flat toggle, katakana/Latin/binary glyph sets, glow and glitch controls, click for a burst of rain
+
+**Quick start:**
+```bash
+cd cmatrix
+./cmatrix                 # minimal resizable Chrome app window
+open cmatrix.html         # or just open the file
+```
 
 ### 🔬 [Conway's Game of Life](./life)
 
@@ -97,7 +129,9 @@ python sudoku_tutor.py sd0.txt --auto   # non-interactive full log
 - Python 3.x
 - For Game of Life: numpy
 - For space shooter / novita games: pygame
+- For Photoquarium / Matrix Rain: Chrome or any WebGL2 browser (no Python needed)
 
 ## License
 
 Public domain. Do whatever you want with these projects.
+Exception: the photos embedded in Photoquarium keep their Wikimedia Commons licences (CC0 / PD / CC BY / CC BY-SA). See its README and the in-app credits.

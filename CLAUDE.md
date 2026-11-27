@@ -9,7 +9,7 @@ This is a collection of Python games, simulations, and tools. The repository con
 ## Projects
 
 - **`sudokusolver/`**: Human-strategy Sudoku solver with pygame GUI, terminal tutor, and browser-based web app (FastAPI + Docker). See its README.md for full details.
-- **`asciiquarium/`**: Photoquarium — photoreal asciiquarium as one self-contained WebGL HTML file (`photoquarium.html`, built by `tools/build.py` from `src/`); `./photoquarium` launches it in a Chrome app window. See its README.md.
+- **`photoquarium/`**: Photoquarium — photoreal asciiquarium as one self-contained WebGL HTML file (`photoquarium.html`, built by `tools/build.py` from `src/`); `./photoquarium` launches it in a Chrome app window. See its README.md.
 - **`cmatrix/`**: Matrix rain — cmatrix-style 3D digital rain as one self-contained WebGL2 HTML file (`cmatrix.html`); `./cmatrix` launches it in a Chrome app window. See its README.md.
 - **`life/`**: Conway's Game of Life with NumPy-based computation — has its own CLAUDE.md
 - **`space/`**: Space shooter game using pygame (`python3 space3.py`)
@@ -40,7 +40,7 @@ cd sudokusolver
 docker compose up --build
 
 # Photoquarium (photoreal asciiquarium)
-cd asciiquarium && ./photoquarium        # or open photoquarium.html in Chrome
+cd photoquarium && ./photoquarium        # or open photoquarium.html in Chrome
 python3 tools/build.py                     # rebuild after editing src/
 
 # Matrix rain (cmatrix)
