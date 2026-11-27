@@ -1,0 +1,34 @@
+#!/bin/bash
+# cmatrix - open the 3D matrix rain in a minimal, resizable Chrome app window.
+# usage: cmatrix [WIDTHxHEIGHT] [--fullscreen|--kiosk]
+#   cmatrix              1280x720 window
+#   cmatrix 1600x500     custom size (e.g. a wide strip)
+#   cmatrix --kiosk      true borderless fullscreen (quit with q or Cmd-Q)
+set -e
+DIR="$(cd "$(dirname "$0")" && pwd)"
+HTML="$DIR/cmatrix.html"
+SIZE="1280,720"
+EXTRA=""
+for arg in "$@"; do
+  case "$arg" in
+    *x*) SIZE="${arg/x/,}" ;;
+    --fullscreen) EXTRA="--start-fullscreen" ;;
+    --kiosk) EXTRA="--kiosk" ;;
+    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
+  esac
+done
+
+case "$(uname -s)" in
+  Darwin) CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ;;
+  *) CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)" ;;
+esac
+[ -x "$CHROME" ] || { echo "cmatrix: Chrome not found" >&2; exit 1; }
+
+# Separate profile: lets --window-size apply, allows sound without a click, keeps your main profile untouched.
+"$CHROME" --app="file://$HTML" \
+  --user-data-dir="$HOME/.cmatrix-chrome" \
+  --window-size="$SIZE" \
+  --no-first-run --no-default-browser-check \
+  --autoplay-policy=no-user-gesture-required \
+  $EXTRA >/dev/null 2>&1 &
+disown

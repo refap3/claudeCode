@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matrix Rain</title>
+<!--
+  Matrix Rain: a cmatrix-style digital rain with depth, bloom and glyph glitching.
+  Single self-contained file, WebGL2, no network. Keys: h for help.
+-->
+<style>
+  :root {
+    --panel-bg: rgba(0, 12, 4, 0.82);
+    --panel-fg: #c9ffd6;
+    --panel-dim: #6fbf85;
+    --accent: #3dff7a;
+    --line: rgba(80, 255, 130, 0.2);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body { font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--panel-fg); user-select: none; -webkit-user-select: none; }
+  body.idle, body.idle * { cursor: none !important; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  .panel { position: fixed; z-index: 5; background: var(--panel-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+           border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; box-shadow: 0 0 40px rgba(0, 255, 90, .08); display: none;
+           max-height: calc(100vh - 48px); overflow: auto; }
+  .panel.open { display: block; }
+  .panel h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .panel .x { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: var(--panel-dim); font-size: 18px; cursor: pointer; }
+  #settings { top: 16px; right: 16px; width: 300px; }
+  #help { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 48px)); }
+  .row { display: grid; grid-template-columns: 86px 1fr 46px; align-items: center; gap: 8px; margin: 8px 0; }
+  .row label { color: var(--panel-dim); }
+  .row output { text-align: right; color: var(--panel-dim); font-variant-numeric: tabular-nums; }
+  .row input[type=range] { width: 100%; accent-color: var(--accent); }
+  .seg { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; grid-column: 2 / 4; }
+  .seg button { flex: 1; background: transparent; color: var(--panel-dim); border: 0; padding: 5px 4px; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: rgba(61, 255, 122, .18); color: var(--panel-fg); }
+  .seg button:hover { background: rgba(61, 255, 122, .1); }
+  .btns { display: flex; gap: 8px; margin-top: 12px; }
+  .btns button { flex: 1; background: rgba(61,255,122,.06); border: 1px solid var(--line); color: var(--panel-fg); border-radius: 6px; padding: 6px 0; font: inherit; cursor: pointer; }
+  table.keys { border-collapse: collapse; width: 100%; }
+  table.keys td { padding: 3px 6px; vertical-align: top; }
+  table.keys td:first-child { white-space: nowrap; color: var(--accent); width: 1%; }
+  .cols { columns: 2 210px; column-gap: 24px; }
+  #gear { position: fixed; top: 12px; right: 12px; z-index: 4; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
+          background: var(--panel-bg); color: var(--accent); font-size: 17px; cursor: pointer; opacity: 0; transition: opacity .4s; }
+  body.active #gear { opacity: .85; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 6; background: var(--panel-bg); border: 1px solid var(--line);
+           color: var(--accent); padding: 6px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  #fps { position: fixed; left: 10px; top: 8px; z-index: 4; font-size: 11px; color: rgba(120,255,160,.7); display: none; }
+  .note { color: var(--panel-dim); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="gear" title="Settings (o)">⚙</button>
+<div id="fps"></div>
+<div id="toast"></div>
+
+<div id="settings" class="panel">
+  <button class="x" data-close>×</button>
+  <h2>Settings</h2>
+  <div class="row"><label>Color</label><div class="seg" id="seg-color">
+    <button data-v="green">G</button><button data-v="red">R</button><button data-v="yellow">Y</button><button data-v="blue">B</button>
+    <button data-v="magenta">M</button><button data-v="cyan">C</button><button data-v="white">W</button><button data-v="rainbow">🌈</button></div></div>
+  <div class="row"><label>Glyphs</label><div class="seg" id="seg-glyphs"><button data-v="kana">カナ</button><button data-v="latin">ABC</button><button data-v="binary">01</button><button data-v="mixed">Mix</button></div></div>
+  <div class="row"><label>Depth</label><div class="seg" id="seg-depth"><button data-v="3d">3D</button><button data-v="flat">Flat</button></div></div>
+  <div class="row"><label for="s-speed">Speed</label><input id="s-speed" type="range" min="0.1" max="3" step="0.05"><output id="o-speed"></output></div>
+  <div class="row"><label for="s-density">Density</label><input id="s-density" type="range" min="0.2" max="2.5" step="0.05"><output id="o-density"></output></div>
+  <div class="row"><label for="s-size">Size</label><input id="s-size" type="range" min="0.5" max="2" step="0.05"><output id="o-size"></output></div>
+  <div class="row"><label for="s-bloom">Glow</label><input id="s-bloom" type="range" min="0" max="2" step="0.05"><output id="o-bloom"></output></div>
+  <div class="row"><label for="s-glitch">Glitch</label><input id="s-glitch" type="range" min="0" max="3" step="0.05"><output id="o-glitch"></output></div>
+  <div class="row"><label>FPS meter</label><div class="seg" id="seg-fps"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
+  <div class="btns"><button id="b-reset">Reset (r)</button><button id="b-help">Keys (h)</button><button id="b-defaults">Defaults</button></div>
+</div>
+
+<div id="help" class="panel">
+  <button class="x" data-close>×</button>
+  <h2>Keys</h2>
+  <div class="cols">
+  <table class="keys">
+    <tr><td>p / space</td><td>pause</td></tr>
+    <tr><td>0 – 9</td><td>speed (0 slowest)</td></tr>
+    <tr><td>+ / −</td><td>density</td></tr>
+    <tr><td>d</td><td>3D depth ⇄ flat</td></tr>
+    <tr><td>g</td><td>glyph set</td></tr>
+    <tr><td>b</td><td>glow on/off</td></tr>
+    <tr><td>r</td><td>restart rain</td></tr>
+    <tr><td>o</td><td>settings</td></tr>
+    <tr><td>h / ?</td><td>this help</td></tr>
+    <tr><td>q</td><td>quit</td></tr>
+  </table>
+  <table class="keys">
+    <tr><td>!</td><td>red</td></tr>
+    <tr><td>@</td><td>green</td></tr>
+    <tr><td>#</td><td>yellow</td></tr>
+    <tr><td>$</td><td>blue</td></tr>
+    <tr><td>%</td><td>magenta</td></tr>
+    <tr><td>^</td><td>cyan</td></tr>
+    <tr><td>&amp;</td><td>white</td></tr>
+    <tr><td>*</td><td>rainbow</td></tr>
+    <tr><td>click</td><td>rain burst</td></tr>
+    <tr><td>dbl-click</td><td>fullscreen</td></tr>
+  </table>
+  </div>
+  <div class="note">Color keys follow cmatrix. Esc closes panels. Settings are remembered in this browser.</div>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ settings */
+const DEFAULTS = { color: "green", glyphs: "kana", depth: "3d", speed: 1, density: 1, size: 1, bloom: 1, glitch: 1, fps: "off" };
+const S = Object.assign({}, DEFAULTS);
+try { Object.assign(S, JSON.parse(localStorage.getItem("matrixrain") || "{}")); } catch (e) {}
+const save = () => { try { localStorage.setItem("matrixrain", JSON.stringify(S)); } catch (e) {} };
+
+const COLORS = {   // [trail rgb, head rgb]
+  green:   [[0.10, 1.00, 0.35], [0.80, 1.00, 0.85]],
+  red:     [[1.00, 0.12, 0.10], [1.00, 0.85, 0.80]],
+  yellow:  [[1.00, 0.85, 0.10], [1.00, 1.00, 0.85]],
+  blue:    [[0.15, 0.40, 1.00], [0.80, 0.88, 1.00]],
+  magenta: [[1.00, 0.15, 0.90], [1.00, 0.85, 1.00]],
+  cyan:    [[0.10, 0.95, 1.00], [0.85, 1.00, 1.00]],
+  white:   [[0.80, 0.85, 0.82], [1.00, 1.00, 1.00]],
+  rainbow: [[1, 1, 1], [1, 1, 1]],
+};
+
+/* ------------------------------------------------------------------ glyph atlas */
+const KANA = [];
+for (let c = 0xFF66; c <= 0xFF9D; c++) KANA.push(String.fromCharCode(c));
+const DIGITS = "0123456789".split("");
+const SYMS = ":・.\"=*+-<>¦|ﾘ".split("");
+const LATIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const ALL = [...KANA, ...DIGITS, ...SYMS, ...LATIN];
+const idx = ch => ALL.indexOf(ch);
+const SETS = {
+  kana:   [...KANA, ...KANA, ...DIGITS, ...SYMS].map(idx),
+  latin:  [...LATIN, ...DIGITS, ...SYMS].map(idx),
+  binary: ["0", "1"].map(idx),
+  mixed:  ALL.map((_, i) => i),
+};
+const AT_COLS = 16, AT_CELL = 64;
+const AT_ROWS = Math.ceil(ALL.length / AT_COLS);
+
+function buildAtlas() {
+  const cv = document.createElement("canvas");
+  cv.width = AT_COLS * AT_CELL; cv.height = AT_ROWS * AT_CELL;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = `${AT_CELL * 0.78}px "Hiragino Kaku Gothic ProN", "Hiragino Sans", "MS Gothic", "Noto Sans JP", "Yu Gothic", monospace`;
+  ALL.forEach((ch, i) => {
+    const x = (i % AT_COLS) * AT_CELL + AT_CELL / 2, y = ((i / AT_COLS) | 0) * AT_CELL + AT_CELL / 2;
+    g.save(); g.translate(x, y);
+    if (i < KANA.length) g.scale(-1, 1);           // mirrored katakana, as in the film
+    g.fillText(ch, 0, AT_CELL * 0.03);
+    g.restore();
+  });
+  return cv;
+}
+
+/* ------------------------------------------------------------------ GL */
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: true });
+if (!gl) { document.body.innerHTML = '<p style="color:#3f6;padding:2em">WebGL2 is not available in this browser.</p>'; throw new Error("no webgl2"); }
+
+function compile(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+
+const GLYPH_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner;
+layout(location=1) in vec4 aPosSizeGlyph;   // x, y (px, cell centre), size (px), glyph index
+layout(location=2) in vec4 aBrightHeadDepthHue;
+uniform vec2 uRes;
+uniform float uAtCols, uAtRows;
+out vec2 vUv; out float vBright, vHead, vDepth, vHue;
+void main(){
+  vec2 p = aPosSizeGlyph.xy + (aCorner - 0.5) * aPosSizeGlyph.z;
+  float gi = aPosSizeGlyph.w;
+  vec2 cell = vec2(mod(gi, uAtCols), floor(gi / uAtCols));
+  vUv = (cell + aCorner) / vec2(uAtCols, uAtRows);
+  vBright = aBrightHeadDepthHue.x; vHead = aBrightHeadDepthHue.y; vDepth = aBrightHeadDepthHue.z; vHue = aBrightHeadDepthHue.w;
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0, 1);
+}`;
+const GLYPH_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; in float vBright, vHead, vDepth, vHue;
+uniform sampler2D uAtlas;
+uniform vec3 uTrail, uHeadCol;
+uniform float uRainbow;
+out vec4 o;
+vec3 hue(float h){ return clamp(abs(mod(h*6.0 + vec3(0,4,2), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+void main(){
+  float a = texture(uAtlas, vUv, vDepth * 1.1).r;
+  vec3 trail = mix(uTrail, hue(vHue) * vec3(1.0, 1.0, 1.0), uRainbow);
+  vec3 head = mix(uHeadCol, mix(hue(vHue), vec3(1.0), 0.7), uRainbow);
+  // far layers lose saturation and a little brightness, like atmospheric haze
+  trail = mix(trail, vec3(dot(trail, vec3(.3,.6,.1))) * 0.8 + trail * 0.2, vDepth * 0.15);
+  vec3 col = mix(trail * vBright, head * (0.3 + 0.75 * vBright), vHead);
+  o = vec4(col * a, a);
+}`;
+const QUAD_VS = `#version 300 es
+layout(location=0) in vec2 aP; out vec2 vUv;
+void main(){ vUv = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0, 1); }`;
+const BLUR_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; uniform sampler2D uTex; uniform vec2 uDir; out vec4 o;
+void main(){
+  vec3 c = texture(uTex, vUv).rgb * 0.2270270270;
+  c += texture(uTex, vUv + uDir * 1.3846153846).rgb * 0.3162162162;
+  c += texture(uTex, vUv - uDir * 1.3846153846).rgb * 0.3162162162;
+  c += texture(uTex, vUv + uDir * 3.2307692308).rgb * 0.0702702703;
+  c += texture(uTex, vUv - uDir * 3.2307692308).rgb * 0.0702702703;
+  o = vec4(c, 1.0);
+}`;
+const COPY_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; uniform sampler2D uTex; out vec4 o;
+void main(){ o = vec4(texture(uTex, vUv).rgb, 1.0); }`;
+const COMP_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; uniform sampler2D uScene, uB1, uB2; uniform float uBloom, uTime; uniform vec2 uRes; out vec4 o;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec3 c = texture(uScene, vUv).rgb;
+  c += texture(uB1, vUv).rgb * 0.9 * uBloom + texture(uB2, vUv).rgb * 0.8 * uBloom;
+  c = 1.0 - exp(-c * 1.35);                                 // soft tone map so heads bloom but don't clip hard
+  vec2 v = vUv - 0.5; c *= 1.0 - dot(v, v) * 0.7;          // vignette
+  c *= 0.96 + 0.04 * sin(vUv.y * uRes.y * 3.14159);         // faint scanlines
+  c += (hash(vUv * uRes + uTime) - 0.5) * 0.012;           // grain, hides banding
+  o = vec4(c, 1.0);
+}`;
+
+const glyphProg = compile(GLYPH_VS, GLYPH_FS);
+const blurProg = compile(QUAD_VS, BLUR_FS);
+const copyProg = compile(QUAD_VS, COPY_FS);
+const compProg = compile(QUAD_VS, COMP_FS);
+
+// atlas texture
+const atlasTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, buildAtlas());
+gl.generateMipmap(gl.TEXTURE_2D);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+// glyph instancing
+const MAX_INST = 60000;
+const inst = new Float32Array(MAX_INST * 8);
+const glyphVao = gl.createVertexArray(); gl.bindVertexArray(glyphVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const instBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+// fullscreen quad
+const quadVao = gl.createVertexArray(); gl.bindVertexArray(quadVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+function makeTarget(w, h) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+}
+let RT = null;
+function freeTargets() { if (!RT) return; for (const r of Object.values(RT)) { gl.deleteTexture(r.t); gl.deleteFramebuffer(r.f); } }
+
+/* ------------------------------------------------------------------ rain model */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const W = { w: 0, h: 0, dpr: 1, t: 0, layers: [], paused: false };
+
+// depth layers: far → near. size in CSS px at size=1, bias = blur (mip bias), bright, speed multiplier, density multiplier
+const LAYERS_3D = [
+  { size: 11, depth: 1.0,  bright: 0.38, speed: 0.55, dens: 1.0 },
+  { size: 16, depth: 0.55, bright: 0.62, speed: 0.75, dens: 0.75 },
+  { size: 23, depth: 0.15, bright: 0.90, speed: 1.0,  dens: 0.55 },
+  { size: 38, depth: 0.0,  bright: 1.05, speed: 1.35, dens: 0.12 },
+];
+const LAYERS_FLAT = [{ size: 18, depth: 0.0, bright: 1.0, speed: 1.0, dens: 1.0 }];
+
+function newStream(L, col, initial) {
+  return {
+    col,
+    y: initial ? rnd(-L.rows, L.rows) : rnd(-L.rows * 0.6, -2),
+    speed: rnd(7, 22) * L.cfg.speed,           // rows per second (cmatrix "async" columns)
+    len: Math.round(rnd(6, Math.max(8, L.rows * 0.9))),
+    lastRow: -999,
+    hue: 0,
+  };
+}
+function buildLayer(cfg) {
+  const size = cfg.size * S.size;
+  const cw = size * 0.72, ch = size * 1.0;
+  const cols = Math.ceil(W.w / cw) + 1, rows = Math.ceil(W.h / ch) + 1;
+  const L = { cfg, size, cw, ch, cols, rows, streams: [], grid: new Uint8Array(cols * rows), set: SETS[S.glyphs] };
+  for (let i = 0; i < L.grid.length; i++) L.grid[i] = L.set[(Math.random() * L.set.length) | 0];
+  const n = Math.round(cols * cfg.dens * S.density * 1.1);
+  for (let i = 0; i < n; i++) L.streams.push(newStream(L, (Math.random() * cols) | 0, true));
+  return L;
+}
+function buildRain() {
+  W.layers = (S.depth === "3d" ? LAYERS_3D : LAYERS_FLAT).map(buildLayer);
+}
+function burst(x) {
+  for (const L of W.layers) {
+    const c = clamp(Math.round(x / L.cw), 0, L.cols - 1);
+    for (let k = -1; k <= 1; k++) {
+      const s = newStream(L, clamp(c + k * ((Math.random() * 4) | 0), 0, L.cols - 1), false);
+      s.y = rnd(-6, 0); s.speed *= 1.4; L.streams.push(s);
+    }
+  }
+}
+
+function update(dt) {
+  W.t += dt;
+  const sp = S.speed;
+  for (const L of W.layers) {
+    const set = L.set;
+    // stream heads advance; each new cell the head enters gets a fresh random glyph
+    for (const s of L.streams) {
+      s.y += s.speed * dt * sp;
+      const r = Math.floor(s.y);
+      if (r !== s.lastRow && r >= 0 && r < L.rows) {
+        L.grid[r * L.cols + s.col] = set[(Math.random() * set.length) | 0];
+        s.lastRow = r;
+      }
+      if (s.y - s.len > L.rows) Object.assign(s, newStream(L, (Math.random() * L.cols) | 0, false));
+    }
+    // background glitch: random cells mutate
+    const flips = Math.round(L.cols * L.rows * 0.02 * S.glitch * dt * 60 * 0.15);
+    for (let i = 0; i < flips; i++) L.grid[(Math.random() * L.grid.length) | 0] = set[(Math.random() * set.length) | 0];
+    // trim bursts back toward target density
+    const target = Math.round(L.cols * L.cfg.dens * S.density * 1.1);
+    if (L.streams.length > target) {
+      for (let i = L.streams.length - 1; i >= 0 && L.streams.length > target; i--) if (L.streams[i].y - L.streams[i].len > L.rows - 1) L.streams.splice(i, 1);
+    } else if (L.streams.length < target) L.streams.push(newStream(L, (Math.random() * L.cols) | 0, false));
+  }
+}
+
+function fillInstances() {
+  let n = 0;
+  const rainbow = S.color === "rainbow";
+  for (const L of W.layers) {
+    const { cw, ch, size, cols, rows, grid, cfg } = L;
+    for (const s of L.streams) {
+      const head = Math.floor(s.y);
+      const x = s.col * cw + cw / 2;
+      const hue = rainbow ? (s.col / cols + W.t * 0.03) % 1 : 0;
+      for (let i = 0; i < s.len; i++) {
+        const r = head - i;
+        if (r < 0) break;
+        if (r >= rows) continue;
+        if (n >= MAX_INST) return n;
+        const t = i / s.len;
+        let b = Math.pow(1 - t, 1.6) * cfg.bright;
+        if (i === 1) b = Math.min(1.2, b * 1.25);
+        // glints: occasional trail cells flare briefly
+        if (S.glitch > 0 && ((r * 131 + s.col * 71 + ((W.t * 7) | 0) * 17) % 997) < 4 * S.glitch) b = Math.max(b, 0.95 * cfg.bright);
+        const o = n * 8;
+        inst[o] = x; inst[o + 1] = r * ch + ch / 2; inst[o + 2] = size; inst[o + 3] = grid[r * cols + s.col];
+        inst[o + 4] = b; inst[o + 5] = i === 0 ? 1 : 0; inst[o + 6] = cfg.depth; inst[o + 7] = hue;
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+/* ------------------------------------------------------------------ render */
+function resize() {
+  W.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W.w = window.innerWidth; W.h = window.innerHeight;
+  canvas.width = Math.round(W.w * W.dpr); canvas.height = Math.round(W.h * W.dpr);
+  freeTargets();
+  const fw = canvas.width, fh = canvas.height;
+  RT = {
+    scene: makeTarget(fw, fh),
+    a1: makeTarget(fw >> 1, fh >> 1), b1: makeTarget(fw >> 1, fh >> 1),
+    a2: makeTarget(fw >> 3, fh >> 3), b2: makeTarget(fw >> 3, fh >> 3),
+  };
+  buildRain();
+}
+function pass(prog, target, setup) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.f : null);
+  gl.viewport(0, 0, target ? target.w : canvas.width, target ? target.h : canvas.height);
+  gl.useProgram(prog.p); setup(prog.u);
+  gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function bindTex(unit, tex, loc) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); }
+function blur(src, tmp, dst, w, h, spread) {
+  pass(blurProg, tmp, u => { bindTex(0, src.t, u.uTex); gl.uniform2f(u.uDir, spread / w, 0); });
+  pass(blurProg, dst, u => { bindTex(0, tmp.t, u.uTex); gl.uniform2f(u.uDir, 0, spread / h); });
+}
+function render() {
+  const n = fillInstances();
+  // 1. glyphs into scene target, additive
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.scene.f);
+  gl.viewport(0, 0, RT.scene.w, RT.scene.h);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(glyphProg.p);
+  const u = glyphProg.u;
+  gl.uniform2f(u.uRes, W.w, W.h); gl.uniform1f(u.uAtCols, AT_COLS); gl.uniform1f(u.uAtRows, AT_ROWS);
+  const col = COLORS[S.color] || COLORS.green;
+  gl.uniform3fv(u.uTrail, col[0]); gl.uniform3fv(u.uHeadCol, col[1]); gl.uniform1f(u.uRainbow, S.color === "rainbow" ? 1 : 0);
+  bindTex(0, atlasTex, u.uAtlas);
+  gl.bindVertexArray(glyphVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 8);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  gl.disable(gl.BLEND);
+  // 2. bloom: half-res tight glow + eighth-res wide glow
+  if (S.bloom > 0) {
+    pass(copyProg, RT.a1, u => bindTex(0, RT.scene.t, u.uTex));
+    blur(RT.a1, RT.b1, RT.a1, RT.a1.w, RT.a1.h, 1.0);
+    pass(copyProg, RT.a2, u => bindTex(0, RT.a1.t, u.uTex));
+    blur(RT.a2, RT.b2, RT.a2, RT.a2.w, RT.a2.h, 1.0);
+    blur(RT.a2, RT.b2, RT.a2, RT.a2.w, RT.a2.h, 2.0);
+  }
+  // 3. composite
+  pass(compProg, null, u => {
+    bindTex(0, RT.scene.t, u.uScene); bindTex(1, RT.a1.t, u.uB1); bindTex(2, RT.a2.t, u.uB2);
+    gl.uniform1f(u.uBloom, S.bloom); gl.uniform1f(u.uTime, W.t % 100); gl.uniform2f(u.uRes, canvas.width, canvas.height);
+  });
+  return n;
+}
+
+/* ------------------------------------------------------------------ UI */
+const $ = id => document.getElementById(id);
+let toastT = 0;
+function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1400); }
+function togglePanel(id, force) {
+  const p = $(id), open = force ?? !p.classList.contains("open");
+  for (const q of document.querySelectorAll(".panel")) if (q !== p) q.classList.remove("open");
+  p.classList.toggle("open", open);
+}
+function syncUI() {
+  const seg = (id, v) => { for (const b of $(id).children) b.classList.toggle("on", b.dataset.v === String(v)); };
+  seg("seg-color", S.color); seg("seg-glyphs", S.glyphs); seg("seg-depth", S.depth); seg("seg-fps", S.fps);
+  for (const k of ["speed", "density", "size", "bloom", "glitch"]) { $("s-" + k).value = S[k]; $("o-" + k).textContent = (+S[k]).toFixed(2); }
+  $("fps").style.display = S.fps === "on" ? "block" : "none";
+}
+function set(k, v, rebuild) { S[k] = v; save(); syncUI(); if (rebuild) buildRain(); }
+function bindSeg(id, k, rebuild) { $(id).addEventListener("click", ev => { const v = ev.target.dataset && ev.target.dataset.v; if (v) set(k, v, rebuild); }); }
+bindSeg("seg-color", "color"); bindSeg("seg-glyphs", "glyphs", true); bindSeg("seg-depth", "depth", true); bindSeg("seg-fps", "fps");
+for (const k of ["speed", "density", "size", "bloom", "glitch"])
+  $("s-" + k).addEventListener("input", ev => set(k, +ev.target.value, k === "size"));
+$("b-reset").onclick = () => buildRain();
+$("b-help").onclick = () => togglePanel("help", true);
+$("b-defaults").onclick = () => { Object.assign(S, DEFAULTS); save(); syncUI(); buildRain(); };
+$("gear").onclick = ev => { ev.stopPropagation(); togglePanel("settings"); };
+for (const x of document.querySelectorAll("[data-close]")) x.onclick = () => x.parentElement.classList.remove("open");
+for (const p of document.querySelectorAll(".panel, #gear")) { p.addEventListener("click", e => e.stopPropagation()); p.addEventListener("dblclick", e => e.stopPropagation()); }
+
+const COLOR_KEYS = { "!": "red", "@": "green", "#": "yellow", "$": "blue", "%": "magenta", "^": "cyan", "&": "white", "*": "rainbow" };
+const GLYPH_ORDER = ["kana", "latin", "binary", "mixed"];
+window.addEventListener("keydown", ev => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.target.tagName === "INPUT") return;
+  const k = ev.key;
+  if (k === "Escape") { for (const p of document.querySelectorAll(".panel")) p.classList.remove("open"); return; }
+  if (COLOR_KEYS[k]) { set("color", COLOR_KEYS[k]); toast(COLOR_KEYS[k]); return; }
+  if (/^[0-9]$/.test(k)) { const v = +(0.15 + (+k) * 0.32).toFixed(2); set("speed", v); toast("speed " + k); return; }
+  switch (k.toLowerCase()) {
+    case "p": case " ": W.paused = !W.paused; toast(W.paused ? "paused" : "resumed"); ev.preventDefault(); break;
+    case "+": case "=": set("density", clamp(+(S.density + 0.15).toFixed(2), 0.2, 2.5)); toast("density " + S.density); break;
+    case "-": case "_": set("density", clamp(+(S.density - 0.15).toFixed(2), 0.2, 2.5)); toast("density " + S.density); break;
+    case "d": set("depth", S.depth === "3d" ? "flat" : "3d", true); toast(S.depth === "3d" ? "3D depth" : "flat"); break;
+    case "g": set("glyphs", GLYPH_ORDER[(GLYPH_ORDER.indexOf(S.glyphs) + 1) % GLYPH_ORDER.length], true); toast("glyphs: " + S.glyphs); break;
+    case "b": set("bloom", S.bloom > 0 ? 0 : 1); toast(S.bloom > 0 ? "glow on" : "glow off"); break;
+    case "r": buildRain(); toast("restart"); break;
+    case "o": togglePanel("settings"); break;
+    case "h": case "?": togglePanel("help"); break;
+    case "q": window.close(); setTimeout(() => toast("close the window with ⌘W"), 250); break;
+  }
+});
+let clickT = 0;
+canvas.addEventListener("click", ev => {
+  clearTimeout(clickT); const x = ev.clientX;
+  clickT = setTimeout(() => { for (const p of document.querySelectorAll(".panel")) p.classList.remove("open"); burst(x); }, 230);
+});
+canvas.addEventListener("dblclick", () => {
+  clearTimeout(clickT);
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+});
+let idleT = 0;
+function poke() { document.body.classList.add("active"); document.body.classList.remove("idle"); clearTimeout(idleT);
+  idleT = setTimeout(() => { if (!document.querySelector(".panel.open")) { document.body.classList.remove("active"); document.body.classList.add("idle"); } }, 2500); }
+window.addEventListener("mousemove", poke);
+let resizeT = 0;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 120); });
+
+/* ------------------------------------------------------------------ loop */
+let last = performance.now(), fpsN = 0, fpsT = 0, lastN = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!W.paused) update(dt);
+  lastN = render();
+  fpsN++; fpsT += dt;
+  if (fpsT > 0.5) { if (S.fps === "on") $("fps").textContent = Math.round(fpsN / fpsT) + " fps · " + lastN + " glyphs"; fpsN = 0; fpsT = 0; }
+  requestAnimationFrame(frame);
+}
+document.fonts && document.fonts.ready ? document.fonts.ready.then(start) : start();
+function start() { syncUI(); resize(); poke(); requestAnimationFrame(t => { last = t; frame(t); }); }
+window.MR = { W, S, buildRain, burst };
+</script>
+</body>
+</html>
