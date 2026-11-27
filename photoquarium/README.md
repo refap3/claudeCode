@@ -15,6 +15,16 @@ Everything lives in **one self-contained HTML file** (`photoquarium.html`, about
 
 The launcher starts Chrome with `--app=file://…/photoquarium.html` and its own profile (`~/.photoquarium-chrome`). The separate profile lets the window size apply, lets sound start without a click, and keeps your main profile untouched. A plain `file://` open in any WebGL2 browser works too.
 
+### Windows
+
+```bat
+photoquarium.cmd                   :: 1280x720 app window (Chrome, or Edge if Chrome is missing)
+photoquarium.cmd 1800x500         :: custom size
+photoquarium.cmd --kiosk           :: borderless fullscreen (quit with q / Alt+F4)
+```
+
+Double-click `photoquarium.cmd` in Explorer, or run it from cmd/PowerShell. It finds Chrome or Edge on its own and uses its own profile (`%LOCALAPPDATA%\photoquarium-browser`). Double-clicking `photoquarium.html` opens it in your default browser instead.
+
 **Why there is still a thin title bar:** Chrome cannot open a truly frameless window from a local HTML file. `--app` gives the most minimal window you can get; `--kiosk` is frameless but fullscreen only.
 
 ## Controls

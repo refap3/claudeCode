@@ -13,6 +13,16 @@ A cmatrix-style digital rain with real depth: four layers of falling glyphs. The
 
 The launcher opens Chrome with `--app=file://…/cmatrix.html` and its own profile (`~/.cmatrix-chrome`), so the window size applies and your main profile stays untouched. Opening the file directly in any WebGL2 browser also works. Chrome `--app` windows keep a thin title bar; only `--kiosk` is frameless.
 
+### Windows
+
+```bat
+cmatrix.cmd                   :: 1280x720 app window (Chrome, or Edge if Chrome is missing)
+cmatrix.cmd 1920x400         :: custom size
+cmatrix.cmd --kiosk           :: borderless fullscreen (quit with q / Alt+F4)
+```
+
+Double-click `cmatrix.cmd` in Explorer, or run it from cmd/PowerShell. It finds Chrome or Edge on its own and uses its own profile (`%LOCALAPPDATA%\cmatrix-browser`). Double-clicking `cmatrix.html` opens it in your default browser instead.
+
 Note: this `./cmatrix` is a local launcher script. It does not replace the terminal `cmatrix` binary if you have one installed.
 
 ## Controls

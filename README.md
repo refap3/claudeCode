@@ -21,6 +21,7 @@ cd photoquarium
 ./photoquarium --kiosk    # borderless fullscreen
 open photoquarium.html    # or just open the file
 ```
+Windows: `photoquarium.cmd` (same options; uses Chrome or Edge), or double-click `photoquarium.html`.
 
 ### 🟩 [Matrix Rain](./cmatrix)
 
@@ -35,6 +36,7 @@ cd cmatrix
 ./cmatrix                 # minimal resizable Chrome app window
 open cmatrix.html         # or just open the file
 ```
+Windows: `cmatrix.cmd` (same options; uses Chrome or Edge), or double-click `cmatrix.html`.
 
 ### 🔬 [Conway's Game of Life](./life)
 
