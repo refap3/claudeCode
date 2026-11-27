@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photoquarium</title>
+<!--
+  Photoquarium: a photoreal take on asciiquarium (Kirk Baucom's terminal aquarium).
+  Single self-contained file; all creature photos are embedded WebP cutouts of
+  Wikimedia Commons images under CC0 / public domain / CC BY / CC BY-SA.
+  Full attribution: press "c" in the app, or see CREDITS below.
+@@CREDITS_COMMENT@@
+-->
+<style>
+  :root {
+    --panel-bg: rgba(6, 22, 34, 0.78);
+    --panel-fg: #e4f2f8;
+    --panel-dim: #8fb3c4;
+    --accent: #5fd0e8;
+    --line: rgba(160, 220, 240, 0.18);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #021018; }
+  body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--panel-fg); user-select: none; -webkit-user-select: none; }
+  body.idle, body.idle * { cursor: none !important; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--panel-dim); letter-spacing: .08em; }
+  .panel { position: fixed; z-index: 5; background: var(--panel-bg); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
+           border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: none; max-height: calc(100vh - 48px); overflow: auto; }
+  .panel.open { display: block; }
+  .panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+  .panel .x { position: absolute; top: 8px; right: 10px; background: none; border: 0; color: var(--panel-dim); font-size: 18px; cursor: pointer; }
+  #settings { top: 16px; right: 16px; width: 290px; }
+  #help { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 48px)); }
+  #credits { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 48px)); }
+  .row { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 8px; margin: 8px 0; }
+  .row label { color: var(--panel-dim); }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--panel-dim); }
+  .row input[type=range] { width: 100%; accent-color: var(--accent); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; grid-column: 2 / 4; }
+  .seg button { flex: 1; background: transparent; color: var(--panel-dim); border: 0; padding: 5px 0; font: inherit; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: rgba(95, 208, 232, .2); color: var(--panel-fg); }
+  .btns { display: flex; gap: 8px; margin-top: 12px; }
+  .btns button { flex: 1; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--panel-fg); border-radius: 7px; padding: 6px 0; font: inherit; cursor: pointer; }
+  .btns button:hover, .seg button:hover { background: rgba(95, 208, 232, .14); }
+  table.keys { border-collapse: collapse; width: 100%; }
+  table.keys td { padding: 3px 6px; vertical-align: top; }
+  table.keys td:first-child { white-space: nowrap; color: var(--accent); font-family: ui-monospace, Menlo, monospace; width: 1%; }
+  .cols { columns: 2 220px; column-gap: 24px; }
+  #credits ul { list-style: none; margin: 0; padding: 0; }
+  #credits li { break-inside: avoid; margin: 0 0 8px; font-size: 12px; color: var(--panel-dim); }
+  #credits li b { color: var(--panel-fg); font-weight: 600; }
+  #credits a { color: var(--accent); text-decoration: none; }
+  #gear { position: fixed; top: 12px; right: 12px; z-index: 4; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
+          background: var(--panel-bg); color: var(--panel-fg); font-size: 18px; cursor: pointer; opacity: 0; transition: opacity .4s; }
+  body.active #gear { opacity: .85; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 6; background: var(--panel-bg); border: 1px solid var(--line);
+           padding: 7px 14px; border-radius: 20px; opacity: 0; transition: opacity .35s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+  #fps { position: fixed; left: 10px; top: 8px; z-index: 4; font: 11px ui-monospace, Menlo, monospace; color: rgba(255,255,255,.6); display: none; }
+  .note { color: var(--panel-dim); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">filling the tank…</div>
+<button id="gear" title="Settings (o)">⚙</button>
+<div id="fps"></div>
+<div id="toast"></div>
+
+<div id="settings" class="panel">
+  <button class="x" data-close>×</button>
+  <h2>Settings</h2>
+  <div class="row"><label>Scene</label><div class="seg" id="seg-mode"><button data-v="classic">Classic</button><button data-v="reef">Reef</button></div></div>
+  <div class="row"><label>Time of day</label><div class="seg" id="seg-tod"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button></div></div>
+  <div class="row"><label for="s-fish">Fish</label><input id="s-fish" type="range" min="4" max="70" step="1"><output id="o-fish"></output></div>
+  <div class="row"><label for="s-speed">Speed</label><input id="s-speed" type="range" min="0.25" max="2.5" step="0.05"><output id="o-speed"></output></div>
+  <div class="row"><label for="s-events">Visitors</label><input id="s-events" type="range" min="0" max="3" step="0.1"><output id="o-events"></output></div>
+  <div class="row"><label>Sound</label><div class="seg" id="seg-sound"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
+  <div class="row"><label for="s-vol">Volume</label><input id="s-vol" type="range" min="0" max="1" step="0.02"><output id="o-vol"></output></div>
+  <div class="row"><label>Quality</label><div class="seg" id="seg-q"><button data-v="1">Fast</button><button data-v="2">Sharp</button></div></div>
+  <div class="row"><label>FPS meter</label><div class="seg" id="seg-fps"><button data-v="off">Off</button><button data-v="on">On</button></div></div>
+  <div class="btns"><button id="b-redraw">Redraw (r)</button><button id="b-help">Keys (h)</button><button id="b-credits">Credits (c)</button></div>
+</div>
+
+<div id="help" class="panel">
+  <button class="x" data-close>×</button>
+  <h2>Photoquarium keys</h2>
+  <div class="cols">
+  <table class="keys">
+    <tr><td>click</td><td>drop food</td></tr>
+    <tr><td>dbl-click</td><td>fullscreen</td></tr>
+    <tr><td>p / space</td><td>pause</td></tr>
+    <tr><td>r</td><td>redraw tank</td></tr>
+    <tr><td>m</td><td>classic ⇄ reef</td></tr>
+    <tr><td>t</td><td>time: auto/day/dusk/night</td></tr>
+    <tr><td>a</td><td>sound on/off</td></tr>
+    <tr><td>o</td><td>settings</td></tr>
+    <tr><td>c</td><td>photo credits</td></tr>
+    <tr><td>h / ?</td><td>this help</td></tr>
+    <tr><td>q</td><td>quit</td></tr>
+  </table>
+  <table class="keys">
+    <tr><td>f</td><td>add fish</td></tr>
+    <tr><td>s</td><td>shark</td></tr>
+    <tr><td>w</td><td>whale</td></tr>
+    <tr><td>b</td><td>ship</td></tr>
+    <tr><td>u</td><td>submarine</td></tr>
+    <tr><td>d</td><td>ducks</td></tr>
+    <tr><td>n</td><td>swan</td></tr>
+    <tr><td>k</td><td>sea monster</td></tr>
+    <tr><td>j</td><td>jellyfish</td></tr>
+    <tr><td>e</td><td>moray eel</td></tr>
+    <tr><td>y</td><td>manta ray</td></tr>
+    <tr><td>g</td><td>sea turtle</td></tr>
+  </table>
+  </div>
+  <div class="note">Esc closes panels. Settings are remembered in this browser.</div>
+</div>
+
+<div id="credits" class="panel">
+  <button class="x" data-close>×</button>
+  <h2>Photo credits</h2>
+  <div class="note" style="margin:0 0 10px">All photos from Wikimedia Commons, cut out and resized. Licences as listed; CC BY-SA derivatives are shared under the same licence.</div>
+  <ul class="cols" id="credit-list"></ul>
+  <div class="note">Inspired by asciiquarium by Kirk Baucom.</div>
+</div>
+
+<script>
+"use strict";
+const SPRITES = /*@@SPRITES@@*/{};
+const CREDITS = /*@@CREDITS@@*/{};
+
+/* ------------------------------------------------------------------ settings */
+const DEFAULTS = { mode: "classic", tod: "auto", fish: 26, speed: 1, events: 1, sound: "off", vol: 0.5, q: "2", fps: "off" };
+const S = Object.assign({}, DEFAULTS);
+try { Object.assign(S, JSON.parse(localStorage.getItem("photoquarium") || "{}")); } catch (e) {}
+function saveSettings() { try { localStorage.setItem("photoquarium", JSON.stringify(S)); } catch (e) {} }
+
+/* ------------------------------------------------------------------ species */
+// size: on-screen width in units (U ≈ 1px at 850px window height). speed: units/s.
+// wave: [vertical amp (fraction of height), tail squash, beat Hz, body wavelengths]
+// mode: 0 fish, 1 flap, 2 pulse (jelly), 3 sway (anchored), 4 rigid
+const SP = {
+  clown:      { size: 64,  speed: 48,  wave: [0.03, 0.22, 2.6, 0.6], school: 0 },
+  bluetang:   { size: 96,  speed: 62,  wave: [0.025, 0.2, 2.0, 0.5], school: 1 },
+  yellowtang: { size: 90,  speed: 58,  wave: [0.025, 0.2, 2.0, 0.5], school: 1 },
+  angel:      { size: 120, speed: 40,  wave: [0.02, 0.18, 1.5, 0.5], school: 0 },
+  chromis:    { size: 42,  speed: 75,  wave: [0.03, 0.22, 3.2, 0.6], school: 1 },
+  mackerel:   { size: 92,  speed: 95,  wave: [0.04, 0.25, 2.8, 0.8], school: 1 },
+  butterfly:  { size: 78,  speed: 50,  wave: [0.02, 0.2, 2.2, 0.5], school: 0 },
+  goldfish:   { size: 70,  speed: 45,  wave: [0.03, 0.25, 2.2, 0.6], school: 0 },
+  shark:      { size: 420, speed: 120, wave: [0.03, 0.12, 0.9, 0.9], cruiser: 1 },
+  whale:      { size: 820, speed: 48,  wave: [0.025, 0.08, 0.35, 0.8], cruiser: 1, bright: 1.2, sat: 0.45 },
+  monster:    { size: 640, speed: 65,  wave: [0.05, 0.0, 0.5, 1.4], cruiser: 1 },
+  turtle:     { size: 250, speed: 42,  wave: [0.015, 0.0, 0.5, 0.4], cruiser: 1 },
+  manta:      { size: 380, speed: 70,  wave: [0.14, 0.0, 0.35, 0.3], cruiser: 1, mode: 1 },
+  moray:      { size: 300, speed: 45,  wave: [0.035, 0.0, 0.6, 1.0], cruiser: 1 },
+  sub:        { size: 400, speed: 55,  wave: [0, 0, 0, 0], cruiser: 1, mode: 4 },
+  ship:       { size: 300, speed: 30,  wave: [0, 0, 0, 0], cruiser: 1, mode: 4, surface: 0.95 },
+  duck:       { size: 92,  speed: 34,  wave: [0, 0, 0, 0], cruiser: 1, mode: 4, surface: 0.93 },
+  swan:       { size: 150, speed: 28,  wave: [0, 0, 0, 0], cruiser: 1, mode: 4, surface: 0.95 },
+  jelly:      { size: 110, speed: 0,   wave: [0.10, 0.12, 0.45, 1.0], mode: 2 },
+  seahorse:   { size: 52,  speed: 8,   wave: [0.02, 0, 0.5, 0.5], mode: 3 },
+  kelp:       { size: 52,  wave: [0.06, 0, 0.18, 0.7], mode: 3, decor: 1 },
+  seaweed:    { size: 130, wave: [0.06, 0, 0.22, 0.8], mode: 3, decor: 1 },
+  castle:     { size: 300, mode: 4, decor: 1 },
+  rock:       { size: 200, mode: 4, decor: 1 },
+  rock2:      { size: 170, mode: 4, decor: 1 },
+  brain:      { size: 170, mode: 4, decor: 1 },
+  staghorn:   { size: 200, mode: 4, decor: 1 },
+  seafan:     { size: 220, wave: [0.025, 0, 0.15, 0.4], mode: 3, decor: 1 },
+  anemone:    { size: 125, wave: [0.05, 0, 0.25, 0.9], mode: 3, decor: 1 },
+};
+const MODES = {
+  classic: {
+    fish: { mackerel: 3, yellowtang: 2, bluetang: 2, goldfish: 1.5, angel: 1, butterfly: 1, clown: 1 },
+    events: { shark: 3, whale: 2, ship: 2, duck: 2, swan: 1.2, sub: 1.5, monster: 1 },
+    water: [[0.06, 0.36, 0.55], [0.005, 0.06, 0.14]],
+  },
+  reef: {
+    fish: { chromis: 3, bluetang: 2, yellowtang: 2, clown: 2, angel: 1.5, butterfly: 1.5 },
+    events: { shark: 2, turtle: 3, manta: 2, moray: 2, jelly: 1.2 },
+    water: [[0.10, 0.55, 0.66], [0.01, 0.16, 0.26]],
+  },
+};
+const hasTex = k => !!SPRITES[k];
+
+/* ------------------------------------------------------------------ GL */
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, premultipliedAlpha: true });
+if (!gl) { document.getElementById("loading").textContent = "WebGL2 is not available in this browser."; throw new Error("no webgl2"); }
+
+const GLSL_COMMON = `
+uniform float uTime, uSurface, uFloor, uU;
+uniform vec2 uRes;
+float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p*=2.03; a*=.5; } return s; }
+float surfY(float x){ return uSurface + uU*(3.0*sin(x/uU*0.013 + uTime*1.1) + 1.6*sin(x/uU*0.037 - uTime*1.7) + 0.8*sin(x/uU*0.09 + uTime*2.6)); }
+float caustic(vec2 uv, float t){
+  vec2 p = mod(uv*6.28318, 6.28318) - 250.0; vec2 i = p; float c = 1.0; float inten = .005;
+  for (int n = 0; n < 4; n++) { float tt = t*(1.0 - (3.5/float(n+1)));
+    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0/length(vec2(p.x/(sin(i.x+tt)/inten), p.y/(cos(i.y+tt)/inten))); }
+  c /= 4.0; c = 1.17 - pow(c, 1.4); return pow(abs(c), 8.0);
+}`;
+
+const BG_VS = `#version 300 es
+layout(location=0) in vec2 aP; void main(){ gl_Position = vec4(aP, 0, 1); }`;
+const BG_FS = `#version 300 es
+precision highp float;
+${GLSL_COMMON}
+uniform float uDpr, uLight, uNight, uDusk;
+uniform vec3 uSkyTop, uSkyBot, uWaterTop, uWaterBot, uLightCol;
+out vec4 o;
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uRes.y*uDpr - gl_FragCoord.y) / uDpr;
+  float t = uTime;
+  float sy = surfY(p.x);
+  vec3 col;
+  if (p.y < sy) {
+    float k = clamp(p.y / max(sy, 1.0), 0., 1.);
+    col = mix(uSkyTop, uSkyBot, k*k);
+    // stars
+    vec2 g = floor(p / (3.0*uU)); float h = hash(g);
+    col += vec3(.9,.95,1.) * step(0.9965, h) * uNight * (0.6 + 0.4*sin(t*2.0 + h*90.0)) * (1.0-k);
+    // moon / sun glow
+    vec2 mp = vec2(uRes.x*0.8, uSurface*0.42);
+    float md = length(p - mp) / uU;
+    col += vec3(.95,.95,.85) * smoothstep(11., 9., md) * uNight;
+    col += vec3(.6,.7,.9) * exp(-md*0.05) * 0.25 * uNight;
+    col += vec3(1.,.6,.3) * exp(-length(p - vec2(uRes.x*0.15, sy))/uU*0.006) * 0.5 * uDusk;
+    // horizon haze line
+    col = mix(col, uSkyBot*1.1, smoothstep(sy - 6.0*uU, sy, p.y)*0.5);
+  } else {
+    float d = clamp((p.y - sy) / (uFloor - sy), 0., 1.);
+    col = mix(uWaterTop, uWaterBot, pow(d, 0.75));
+    // god rays: slanted soft bands
+    float x = (p.x + (p.y - sy)*0.32) / uU;
+    float r = noise(vec2(x*0.006 + t*0.03, 0.0)) * noise(vec2(x*0.017 - t*0.05, 3.0));
+    r = smoothstep(0.12, 0.55, r);
+    col += mix(uWaterTop, vec3(1.), .35) * r * pow(1.0 - d, 2.2) * 0.55 * uLight * (1.0 - uNight*0.7);
+    // moonbeam
+    col += vec3(.35,.45,.6) * exp(-abs(p.x - uRes.x*0.8)/uU*0.02) * pow(1.0-d, 3.0) * 0.25 * uNight;
+    // caustic shimmer
+    col += uLightCol * caustic(p/(uU*240.0), t*0.45) * 0.10 * pow(1.0-d, 1.5) * uLight;
+    // underside of surface: bright mirror band
+    float band = exp(-(p.y - sy)/(5.0*uU));
+    col += mix(uWaterTop*2.2, uSkyBot, .5) * band * 0.55 * (0.5 + 0.5*uLight);
+    col += vec3(1.) * smoothstep(1.2*uU, 0., abs(p.y - sy - 0.6*uU)) * 0.35 * uLight;
+    // marine snow
+    for (int L = 0; L < 3; L++) {
+      float fl = float(L);
+      float cs = (28.0 + fl*16.0)*uU;
+      vec2 q = p + vec2(t*(4.0+fl*3.0)*uU, -t*(2.0+fl)*uU*1.5);
+      vec2 cell = floor(q/cs); vec2 f = fract(q/cs);
+      vec2 rp = vec2(hash(cell+fl*7.1), hash(cell+fl*3.3+11.0));
+      float dd = length((f - rp)*cs) / uU;
+      float sz = 0.6 + fl*0.5;
+      col += vec3(.75,.85,.9) * smoothstep(sz, 0., dd) * 0.18 * step(0.55, hash(cell*1.7+fl)) * (0.4 + 0.6*uLight);
+    }
+  }
+  // sand floor (front band)
+  float fx = p.x/uU;
+  float fy = uFloor + uU*(22.0*noise(vec2(fx*0.0035, 1.0)) + 9.0*noise(vec2(fx*0.013, 2.0)) - 18.0);
+  if (p.y > fy) {
+    vec2 sp = p/uU;
+    float dd = clamp((p.y - fy)/max(uRes.y - fy, 1.0), 0., 1.);
+    float grain = fbm(sp*0.09);
+    float rip = 0.5 + 0.5*sin(sp.x*0.07 + fbm(sp*0.012)*7.0 + sp.y*0.05);
+    vec3 sand = mix(vec3(.80,.70,.52), vec3(.55,.45,.32), grain);
+    sand *= 0.82 + 0.18*rip;
+    sand *= 0.9 + 0.25*(hash(floor(sp*1.3)) - 0.5);
+    sand *= exp(-vec3(0.9, .38, .25) * 0.6);
+    sand += sand * caustic(sp/170.0, t*0.45) * 1.6 * uLight * (1.0 - uNight*0.6);
+    sand = mix(uWaterBot*1.6 + uWaterTop*0.15, sand, smoothstep(0.0, 0.55, dd));
+    sand *= mix(0.85, 1.0, dd);
+    col = mix(col, sand * uLightCol * (0.25 + 0.75*uLight), smoothstep(0., 2.0*uU, p.y - fy));
+  }
+  // vignette
+  vec2 v = (p/uRes - .5); col *= 1.0 - dot(v, v)*0.55;
+  o = vec4(col, 1.0);
+}`;
+
+const SPR_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aUv;
+uniform vec2 uRes, uPos, uSize;
+uniform float uFlip, uRot, uMode, uPhase, uSq;
+uniform vec4 uWave;
+out vec2 vUv; out vec2 vWorld;
+void main(){
+  vec2 uv = aUv;
+  vec2 p = (uv - 0.5) * uSize;
+  float t = uPhase;
+  if (uMode < 0.5) {                       // fish: travelling body wave + tail fin foreshortening
+    float u = uv.x;
+    float tailW = smoothstep(0.6, 0.0, u);
+    p.y += sin(t - (1.0-u)*uWave.w*6.2831) * uWave.x * uSize.y * (0.15 + tailW);
+    float ped = (0.24 - 0.5)*uSize.x;
+    if (p.x < ped) p.x = ped + (p.x - ped)*(1.0 - uWave.y*(0.5 + 0.5*sin(t)));
+  } else if (uMode < 1.5) {                // flap: wings move with distance from body line
+    float dy = uv.y - 0.55;
+    p.y += sin(t - abs(uv.x-0.5)*1.5) * uWave.x * uSize.y * (abs(dy) * 2.0) * sign(dy) ;
+    p.y += sin(t) * uWave.x * uSize.y * 0.25 * smoothstep(0.3, 0.0, uv.y);
+  } else if (uMode < 2.5) {                // jelly pulse: bell contracts, tentacles trail
+    float pulse = pow(0.5 + 0.5*sin(t), 3.0);
+    float bell = smoothstep(0.55, 0.15, uv.y);
+    p.x *= 1.0 - uWave.y * pulse * bell;
+    p.y *= 1.0 + 0.05*pulse;
+    float tl = smoothstep(0.3, 1.0, uv.y);
+    p.x += sin(t*0.6 - uv.y*7.0) * uWave.x * uSize.x * tl;
+  } else if (uMode < 3.5) {                // sway, anchored at bottom
+    float h = 1.0 - uv.y;
+    p.x += sin(t - h*uWave.w*6.2831) * uWave.x * uSize.y * pow(h, 1.4);
+    p.y += (1.0 - cos(sin(t - h*uWave.w*6.2831)*uWave.x*2.0)) * uSize.y * h * 0.5;
+  }
+  p.y *= uSq;
+  p.x *= uFlip;
+  float c = cos(uRot), s = sin(uRot);
+  p = vec2(c*p.x - s*p.y, s*p.x + c*p.y);
+  vec2 w = uPos + p;
+  vWorld = w; vUv = uv;
+  gl_Position = vec4(w.x/uRes.x*2.0 - 1.0, 1.0 - w.y/uRes.y*2.0, 0, 1);
+}`;
+const SPR_FS = `#version 300 es
+precision highp float;
+${GLSL_COMMON}
+in vec2 vUv; in vec2 vWorld;
+uniform sampler2D uTex;
+uniform float uDepth, uAlpha, uGlow, uSurfObj, uLight, uNight, uBright, uSat;
+uniform vec3 uFog, uLightCol, uSkyLight;
+out vec4 o;
+void main(){
+  vec4 c = texture(uTex, vUv, uDepth*1.3);
+  if (c.a < 0.004) discard;
+  vec3 base = c.rgb / c.a;
+  vec3 col = mix(vec3(dot(base, vec3(.299, .587, .114))), base, uSat) * uBright;
+  float sy = surfY(vWorld.x);
+  if (vWorld.y > sy) {
+    float d = clamp((vWorld.y - sy) / (uFloor - sy), 0., 1.);
+    col *= exp(-vec3(0.75, .30, .18) * (d*0.7 + uDepth*0.45)) * 1.12;
+    col += col * caustic(vWorld/(uU*240.0), uTime*0.45) * 0.9 * pow(1.0-d, 1.2) * uLight * (1.0-uNight*0.7);
+    col = mix(col, uFog, clamp(uDepth*0.6 + d*0.12, 0., 0.85));
+    col *= uLightCol * (0.22 + 0.78*uLight);
+    if (uSurfObj > 0.5) { col = mix(col, uFog*1.3, 0.5); c.a *= 0.75; }
+  } else {
+    col *= uSkyLight;
+    if (uSurfObj > 0.5) col = mix(col, col*1.08 + vec3(.04), smoothstep(sy - 2.0*uU, sy, vWorld.y));
+  }
+  col += base * uGlow;
+  float a = c.a * uAlpha;
+  o = vec4(col * a, a);
+}`;
+
+const PT_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aPos; layout(location=1) in vec3 aSTA;   // size, type, alpha
+uniform vec2 uRes; uniform float uDpr;
+out float vType; out float vAlpha;
+void main(){
+  gl_Position = vec4(aPos.x/uRes.x*2.0 - 1.0, 1.0 - aPos.y/uRes.y*2.0, 0, 1);
+  gl_PointSize = aSTA.x * uDpr; vType = aSTA.y; vAlpha = aSTA.z;
+}`;
+const PT_FS = `#version 300 es
+precision highp float;
+in float vType; in float vAlpha;
+uniform float uLight; uniform vec3 uLightCol;
+out vec4 o;
+void main(){
+  vec2 q = gl_PointCoord*2.0 - 1.0; float r = length(q);
+  if (r > 1.0) discard;
+  vec3 col; float a;
+  if (vType < 0.5) {            // bubble
+    float rim = smoothstep(0.62, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r));
+    float spec = smoothstep(0.32, 0.0, length(q - vec2(-0.36, -0.38)));
+    float fill = 0.10 + 0.08*(1.0 - r);
+    a = clamp(rim*0.85 + spec*0.9 + fill, 0., 1.);
+    col = mix(vec3(.75,.9,1.), vec3(1.), spec) * (0.45 + 0.55*uLight);
+  } else if (vType < 1.5) {     // food pellet
+    a = smoothstep(1.0, 0.65, r);
+    col = mix(vec3(.55,.33,.16), vec3(.82,.55,.3), smoothstep(0.6, -0.4, q.y)) * (0.35 + 0.65*uLight);
+  } else if (vType < 2.5) {     // spray droplet
+    a = smoothstep(1.0, 0.0, r) * 0.9;
+    col = vec3(.92,.97,1.) * (0.5 + 0.5*uLight);
+  } else {                      // bioluminescent glow
+    a = pow(smoothstep(1.0, 0.0, r), 2.0);
+    col = vec3(.3, .95, 1.0) * 1.6;
+  }
+  a *= vAlpha;
+  o = vec4(col*a, a);
+}`;
+
+function compile(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + "\n" + src);
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
+  return { p, u };
+}
+const bgProg = compile(BG_VS, BG_FS), sprProg = compile(SPR_VS, SPR_FS), ptProg = compile(PT_VS, PT_FS);
+
+// fullscreen triangle
+const bgVao = gl.createVertexArray(); gl.bindVertexArray(bgVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+// sprite grid mesh
+const GX = 28, GY = 14;
+const sprVao = gl.createVertexArray(); gl.bindVertexArray(sprVao);
+{
+  const v = [], idx = [];
+  for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++) v.push(i / GX, j / GY);
+  for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+    const a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1; idx.push(a, b, c, b, d, c);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+}
+const SPR_N = GX * GY * 6;
+
+// points
+const PT_MAX = 4000;
+const ptData = new Float32Array(PT_MAX * 5);
+const ptVao = gl.createVertexArray(); gl.bindVertexArray(ptVao);
+const ptBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.bufferData(gl.ARRAY_BUFFER, ptData.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 20, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 20, 8);
+gl.bindVertexArray(null);
+
+const TEX = {};
+function loadTextures() {
+  const keys = Object.keys(SPRITES);
+  return Promise.all(keys.map(k => new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      TEX[k] = { t, w: img.naturalWidth, h: img.naturalHeight, aspect: img.naturalHeight / img.naturalWidth };
+      res();
+    };
+    img.onerror = () => { console.warn("sprite failed", k); res(); };
+    img.src = SPRITES[k];
+  })));
+}
+
+/* ------------------------------------------------------------------ world */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[(Math.random() * a.length) | 0];
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, t) => a + (b - a) * t;
+function wpick(weights) {
+  const e = Object.entries(weights).filter(([k]) => hasTex(k) || k === "jelly" && hasTex("jelly"));
+  let s = 0; for (const [, w] of e) s += w;
+  let r = Math.random() * s; for (const [k, w] of e) { if ((r -= w) <= 0) return k; }
+  return e.length ? e[e.length - 1][0] : null;
+}
+
+const W = { w: 0, h: 0, U: 1, surf: 0, floor: 0, dpr: 1, t: 0, ents: [], parts: [], food: [], nextEvent: 6, paused: false, env: null, envT: null };
+
+function layoutDims() {
+  W.dpr = Math.min(window.devicePixelRatio || 1, +S.q);
+  W.w = window.innerWidth; W.h = window.innerHeight;
+  canvas.width = Math.round(W.w * W.dpr); canvas.height = Math.round(W.h * W.dpr);
+  W.U = Math.max(0.3, Math.min(W.h / 850, W.w / 1250));
+  W.surf = Math.max(W.h * 0.18, 150 * W.U);
+  W.floor = W.h - Math.max(W.h * 0.11, 70 * W.U);
+}
+
+function makeEnt(key, o = {}) {
+  const sp = SP[key], tx = TEX[key];
+  if (!sp || !tx) return null;
+  const e = Object.assign({
+    key, sp, tx, x: 0, y: 0, z: Math.random(), vx: 0, vy: 0, dir: 1, flip: 1, rot: 0, sq: 1,
+    phase: Math.random() * 6.28, scale: 1, alpha: 1, glow: 0, dead: false, age: 0, bob: Math.random() * 6.28,
+    mode: sp.mode || 0, wave: sp.wave || [0, 0, 0, 0],
+  }, o);
+  e.flip = e.dir;
+  return e;
+}
+const entW = e => e.sp.size * W.U * e.scale * (1 - 0.45 * e.z);
+const entH = e => entW(e) * e.tx.aspect;
+
+function fishBounds(e) {
+  const h = entH(e);
+  return { top: W.surf + h * 0.7 + 14 * W.U, bot: W.floor - h * 0.5 + 10 * W.U };
+}
+
+function spawnFish(key, opts = {}) {
+  const n = SP[key].school ? (opts.n || Math.round(rnd(3, 7))) : 1;
+  const z = opts.z ?? rnd(0, 0.9);
+  const fromEdge = opts.fromEdge;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const out = [];
+  let cx = fromEdge ? (dir > 0 ? -80 * W.U : W.w + 80 * W.U) : rnd(0.05, 0.95) * W.w;
+  let cy = rnd(W.surf + 60 * W.U, W.floor - 60 * W.U);
+  for (let i = 0; i < n; i++) {
+    const e = makeEnt(key, { z: clamp(z + rnd(-0.08, 0.08), 0, 1), dir, scale: rnd(0.85, 1.12) });
+    if (!e) break;
+    e.x = cx + rnd(-60, 60) * W.U; e.y = cy + rnd(-40, 40) * W.U;
+    e.vx = dir * SP[key].speed * W.U * 0.5; e.vy = 0;
+    e.kind = "fish"; e.tgt = null; e.tt = 0;
+    W.ents.push(e); out.push(e);
+  }
+  return out;
+}
+const fishCount = () => W.ents.reduce((n, e) => n + (e.kind === "fish" && !e.dead ? 1 : 0), 0);
+
+function populate() {
+  W.ents = []; W.parts = []; W.food = [];
+  layoutDecor();
+  W.home = W.ents.find(e => e.home) || null;
+  const M = MODES[S.mode];
+  let guard = 0;
+  while (fishCount() < S.fish && guard++ < 200) {
+    const k = wpick(M.fish); if (!k) break;
+    const room = S.fish - fishCount();
+    if (SP[k].school) spawnFish(k, { n: Math.min(room, Math.round(rnd(3, 7))) }); else spawnFish(k);
+  }
+  const nj = S.mode === "reef" ? 2 : 1;
+  for (let i = 0; i < nj; i++) spawnJelly();
+  W.nextEvent = rnd(5, 12);
+}
+
+/* decor */
+function placeDecor(key, xf, z, o = {}) {
+  const e = makeEnt(key, Object.assign({ z, dir: Math.random() < 0.5 ? 1 : -1, scale: rnd(0.85, 1.15) }, o));
+  if (!e) return null;
+  e.kind = "decor"; e.xf = xf;
+  e.flip = e.dir; e.phase = rnd(0, 6.28);
+  placeOnFloor(e);
+  W.ents.push(e); return e;
+}
+function placeOnFloor(e) {
+  e.x = e.xf * W.w;
+  const base = W.floor + (1 - e.z) * (W.h - W.floor) * 0.55 + 4 * W.U;
+  e.y = base - entH(e) / 2 + entH(e) * (e.sink ?? 0.04);
+}
+function layoutDecor() {
+  const reef = S.mode === "reef";
+  const n = Math.max(3, Math.round(W.w / (160 * W.U)));
+  if (!reef) {
+    if (hasTex("castle")) placeDecor("castle", 0.84, 0.35, { dir: 1, scale: 1, sink: 0.03 });
+    for (let i = 0; i < n; i++) placeDecor(pick(["kelp", "kelp", "seaweed"].filter(hasTex)), (i + rnd(0.1, 0.9)) / n, rnd(0.05, 0.95), { scale: rnd(0.8, 1.4), sink: 0.02 });
+    for (let i = 0; i < Math.max(1, n / 4); i++) placeDecor(pick(["rock", "rock2", "rock2"].filter(hasTex)), rnd(0.02, 0.7), rnd(0.2, 0.9), { sink: 0.2, scale: rnd(0.6, 1.1) });
+  } else {
+    const kinds = ["brain", "staghorn", "staghorn", "seafan", "seafan", "rock2", "rock2", "seaweed", "seaweed"].filter(hasTex);
+    for (let i = 0; i < n + 2 && kinds.length; i++) {
+      const k = pick(kinds);
+      placeDecor(k, (i + rnd(0.05, 0.95)) / (n + 2), rnd(0.05, 0.95), { sink: k.startsWith("rock") || k === "brain" ? 0.15 : 0.03, scale: rnd(0.75, 1.25) });
+    }
+    if (hasTex("anemone")) placeDecor("anemone", rnd(0.2, 0.45), 0.15, { scale: 1, home: true, sink: 0.05 });
+  }
+  if (hasTex("seahorse")) {
+    const anchors = W.ents.filter(e => e.kind === "decor" && (e.key === "kelp" || e.key === "seafan" || e.key === "seaweed"));
+    const a = anchors.length ? pick(anchors) : null;
+    const e = makeEnt("seahorse", { z: a ? Math.max(0, a.z - 0.02) : 0.3, dir: Math.random() < 0.5 ? 1 : -1 });
+    if (!e) return;
+    e.kind = "seahorse"; e.anchor = a; e.hx = a ? a.x + rnd(-30, 30) * W.U : W.w * 0.3; e.hy = a ? a.y - entH(a) * 0.15 : W.floor - 80 * W.U;
+    e.x = e.hx; e.y = e.hy; W.ents.push(e);
+  }
+}
+
+function spawnJelly() {
+  const e = makeEnt("jelly", { z: rnd(0, 0.85), scale: rnd(0.6, 1.2), dir: 1 });
+  if (!e) return;
+  e.kind = "jelly"; e.x = rnd(0.05, 0.95) * W.w; e.y = rnd(W.surf + 80 * W.U, W.floor - 120 * W.U);
+  e.vx = rnd(-6, 6) * W.U; e.phase = rnd(0, 6.28); e.alpha = 0; e.fade = 1;
+  W.ents.push(e);
+}
+
+/* events / cruisers */
+function cruiser(key, o = {}) {
+  const sp = SP[key]; if (!sp || !TEX[key]) return null;
+  const dir = o.dir || (Math.random() < 0.5 ? 1 : -1);
+  const e = makeEnt(key, Object.assign({ dir, z: rnd(0.05, 0.35) }, o));
+  e.kind = "cruiser";
+  const w = entW(e);
+  e.x = dir > 0 ? -w * 0.6 : W.w + w * 0.6;
+  e.vx = dir * sp.speed * W.U * rnd(0.85, 1.15);
+  const h = entH(e);
+  if (sp.surface) { e.z = o.z ?? 0.02; const hh = entH(e); e.y = W.surf - hh * sp.surface + hh / 2; e.surfObj = true; }
+  else if (key === "whale") e.y = W.surf + h * 0.45 + 4 * W.U;
+  else if (key === "moray") e.y = W.floor - h * 0.2;
+  else e.y = rnd(W.surf + h * 0.8 + 40 * W.U, W.floor - h * 0.6);
+  e.y0 = e.y; e.meals = 0;
+  W.ents.push(e); return e;
+}
+function startEvent(key) {
+  key = key || wpick(MODES[S.mode].events);
+  if (!key) return;
+  if (key === "jelly") { for (let i = 0; i < 2; i++) spawnJelly(); return; }
+  if (key === "duck") {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    for (let i = 0; i < 3; i++) {
+      const d = cruiser("duck", { dir, z: 0.02 + i * 0.01, scale: i ? 0.8 : 1 });
+      if (d) d.x -= dir * i * 110 * W.U;
+    }
+    return;
+  }
+  cruiser(key);
+}
+function busyBig() { return W.ents.some(e => e.kind === "cruiser" && !e.dead); }
+
+/* particles */
+function bubble(x, y, size) {
+  if (W.parts.length > 900) return;
+  W.parts.push({ type: 0, x, y, s: size || rnd(3, 8) * W.U, vx: 0, vy: -rnd(30, 55) * W.U, a: 1, ph: rnd(0, 6.28), life: 99 });
+  if (Math.random() < 0.18) Snd.bubble();
+}
+function spray(x, y, n) {
+  for (let i = 0; i < n; i++)
+    W.parts.push({ type: 2, x: x + rnd(-6, 6) * W.U, y, s: rnd(2, 6) * W.U, vx: rnd(-40, 40) * W.U, vy: -rnd(140, 260) * W.U, a: 1, life: rnd(1.2, 2.2), g: 260 * W.U });
+}
+function glowDot(x, y) {
+  W.parts.push({ type: 3, x, y, s: rnd(3, 7) * W.U, vx: rnd(-5, 5) * W.U, vy: rnd(-5, 5) * W.U, a: 1, life: rnd(1, 2.5), max: 0 });
+}
+function dropFood(x, y) {
+  const y0 = Math.max(y, W.surf + 4 * W.U);
+  for (let i = 0; i < 8; i++)
+    W.food.push({ x: x + rnd(-22, 22) * W.U, y: y0 + rnd(-8, 8) * W.U, vy: rnd(18, 30) * W.U, ph: rnd(0, 6.28), life: 30, s: rnd(4, 6) * W.U });
+  if (y < W.surf) spray(x, W.surf, 6);
+  Snd.plop();
+}
+
+/* ------------------------------------------------------------------ update */
+function updFish(e, dt, sharks) {
+  const sp = e.sp, U = W.U, spd = S.speed;
+  const maxS = sp.speed * U * spd * (0.75 + 0.5 * (1 - e.z));
+  const b = fishBounds(e);
+  let ax = 0, ay = 0, fleeing = false;
+  // predators
+  for (const s of sharks) {
+    const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) + 1;
+    const R = entW(s) * 0.9;
+    if (d < R) { ax += dx / d * maxS * 4; ay += dy / d * maxS * 3; fleeing = true; }
+  }
+  // food
+  let food = null, fd = 1e9;
+  for (const f of W.food) { const d = Math.hypot(f.x - e.x, f.y - e.y); if (d < fd && d < 520 * U) { fd = d; food = f; } }
+  if (food && !fleeing) {
+    const mx = e.x + e.dir * entW(e) * 0.42;
+    const d = Math.hypot(food.x - mx, food.y - e.y) + 1;
+    ax += ((food.x - mx) / d * maxS * 1.4 - e.vx) * 2.2; ay += ((food.y - e.y) / d * maxS * 1.4 - e.vy) * 2.2;
+    if (d < Math.max(10 * U, entH(e) * 0.3)) { food.life = 0; e.fed = 3; Snd.nibble(); }
+  } else if (!fleeing) {
+    // wander target (clowns stay near home anemone)
+    e.tt -= dt;
+    if (!e.tgt || e.tt <= 0 || Math.hypot(e.tgt[0] - e.x, e.tgt[1] - e.y) < 40 * U) {
+      const home = sp === SP.clown && W.home;
+      e.tgt = home ? [home.x + rnd(-120, 120) * U, home.y - entH(home) * rnd(0.2, 0.9)]
+                   : [rnd(-0.05, 1.05) * W.w, rnd(b.top, b.bot)];
+      e.tt = rnd(4, 12);
+    }
+    const dx = e.tgt[0] - e.x, dy = e.tgt[1] - e.y, d = Math.hypot(dx, dy) + 1;
+    const want = maxS * (sp.school ? 0.75 : 0.55);
+    ax += (dx / d * want - e.vx) * 0.8; ay += (dy / d * want * 0.6 - e.vy) * 0.8;
+  }
+  // schooling
+  if (sp.school && !food) {
+    let n = 0, cx = 0, cy = 0, avx = 0, avy = 0, sx = 0, sy = 0;
+    const R = sp.size * U * 3.2, R2 = sp.size * U * 0.85;
+    for (const o of W.ents) {
+      if (o === e || o.key !== e.key || o.kind !== "fish") continue;
+      const dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy);
+      if (d > R) continue;
+      n++; cx += o.x; cy += o.y; avx += o.vx; avy += o.vy;
+      if (d < R2) { sx -= dx / (d + 1) * (R2 - d); sy -= dy / (d + 1) * (R2 - d); }
+    }
+    if (n) {
+      ax += ((cx / n - e.x) * 0.35 + (avx / n - e.vx) * 0.9 + sx * 2.2);
+      ay += ((cy / n - e.y) * 0.35 + (avy / n - e.vy) * 0.9 + sy * 2.2);
+      e.tgt = null;
+    }
+  }
+  // soft bounds
+  if (e.y < b.top) ay += (b.top - e.y) * 3; if (e.y > b.bot) ay -= (e.y - b.bot) * 3;
+  const mx = 100 * U;
+  if (e.x < -mx) ax += (-mx - e.x) * 2; if (e.x > W.w + mx) ax -= (e.x - W.w - mx) * 2;
+  e.vx += ax * dt; e.vy += ay * dt;
+  const lim = maxS * (fleeing ? 2.2 : food ? 1.4 : 1);
+  const v = Math.hypot(e.vx, e.vy);
+  if (v > lim) { e.vx *= lim / v; e.vy *= lim / v; }
+  e.x += e.vx * dt; e.y += e.vy * dt;
+  face(e, dt, 0.42);
+  e.phase += dt * sp.wave[2] * 6.2831 * (0.5 + 1.2 * Math.min(Math.hypot(e.vx, e.vy) / (maxS + 1), 2)) * spd;
+  if (Math.random() < dt * 0.04) bubble(e.x + e.dir * entW(e) * 0.45, e.y - entH(e) * 0.1, rnd(2, 4) * W.U);
+  if (W.env && W.env.night > 0.5 && v > maxS * 1.2 && Math.random() < dt * 6) glowDot(e.x - e.dir * entW(e) * 0.5, e.y);
+}
+function face(e, dt, maxRot) {
+  const thr = 4 * W.U;
+  if (e.vx > thr) e.dir = 1; else if (e.vx < -thr) e.dir = -1;
+  const ds = dt * 3.2 * Math.max(0.6, S.speed);
+  e.flip += clamp(e.dir - e.flip, -ds, ds);
+  const want = e.dir * clamp(Math.atan2(e.vy, Math.abs(e.vx) + 1), -maxRot, maxRot);
+  e.rot += (want - e.rot) * Math.min(1, dt * 3);
+}
+
+function updCruiser(e, dt, prey) {
+  const sp = e.sp, U = W.U, spd = S.speed, w = entW(e), h = entH(e);
+  e.age += dt;
+  if (e.key === "shark") {
+    // hunt: steer toward the nearest fish ahead, gulp on contact
+    let best = null, bd = 1e9;
+    const mx = e.x + e.dir * w * 0.42, my = e.y + h * 0.12;
+    for (const f of prey) {
+      const ahead = (f.x - e.x) * e.dir;
+      if (ahead < 0 || ahead > 520 * U) continue;
+      const d = Math.hypot(f.x - mx, f.y - my);
+      if (d < bd) { bd = d; best = f; }
+    }
+    let wantVy = Math.sin(e.age * 0.6) * 12 * U;
+    if (best && e.meals < 2) {
+      wantVy = clamp((best.y - my) * 1.6, -90 * U, 90 * U);
+      if (bd < Math.max(entH(best) * 0.7, 18 * U)) {
+        best.dead = true; e.meals++;
+        for (let i = 0; i < 18; i++) bubble(best.x + rnd(-15, 15) * U, best.y + rnd(-12, 12) * U, rnd(2, 7) * U);
+        Snd.gulp();
+        W.refill = (W.refill || 0) + 1;
+      }
+    }
+    e.vy += (wantVy - e.vy) * Math.min(1, dt * 2);
+    e.vx = e.dir * sp.speed * U * spd * (best && e.meals < 2 ? 1.25 : 1);
+  } else if (sp.surface) {
+    e.vy = 0;
+    e.bob += dt * (e.key === "ship" ? 0.9 : 1.6);
+    e.y = e.y0 + Math.sin(e.bob) * 2.5 * U;
+    e.rot = Math.sin(e.bob * 0.8 + 1) * (e.key === "ship" ? 0.025 : 0.06);
+    e.vx = e.dir * sp.speed * U * spd * (e.vmul || 1);
+    if (e.key !== "ship" && Math.random() < dt * 0.6) {   // little wake ripples
+      W.parts.push({ type: 2, x: e.x - e.dir * w * 0.45, y: W.surf + rnd(-1, 2) * U, s: rnd(2, 4) * U, vx: -e.dir * 8 * U, vy: -rnd(10, 30) * U, a: .8, life: .6, g: 80 * U });
+    }
+    if (e.key === "ship" && Math.random() < dt * 8)
+      W.parts.push({ type: 2, x: e.x + e.dir * w * rnd(0.3, 0.46), y: W.surf + rnd(-2, 2) * U, s: rnd(2, 5) * U, vx: e.dir * rnd(0, 30) * U, vy: -rnd(20, 60) * U, a: .9, life: .8, g: 120 * U });
+  } else if (e.key === "whale") {
+    e.vy = Math.sin(e.age * 0.35) * 4 * U;
+    e.vx = e.dir * sp.speed * U * spd;
+    e.spout = (e.spout ?? rnd(2, 5)) - dt;
+    if (e.spout < 0 && e.x > 0 && e.x < W.w) { e.spout = rnd(6, 10); e.spouting = 1.1; Snd.spout(); }
+    if (e.spouting > 0) { e.spouting -= dt; spray(e.x + e.dir * w * 0.22, W.surf - 1 * U, 7); }
+  } else if (e.key === "sub") {
+    e.vy = Math.sin(e.age * 0.4) * 6 * U; e.vx = e.dir * sp.speed * U * spd;
+    if (Math.random() < dt * 5) bubble(e.x - e.dir * w * 0.48, e.y + rnd(-0.1, 0.1) * h, rnd(2, 5) * U);
+    e.rot = Math.sin(e.age * 0.4) * 0.03 * e.dir;
+  } else if (e.key === "moray") {
+    e.vy = Math.sin(e.age * 0.5) * 6 * U; e.vx = e.dir * sp.speed * U * spd;
+  } else {
+    e.vy = Math.sin(e.age * 0.45 + e.bob) * 10 * U; e.vx = e.dir * sp.speed * U * spd;
+  }
+  e.x += e.vx * dt; e.y += e.vy * dt;
+  if (!sp.surface) e.rot = e.key === "sub" ? e.rot : lerp(e.rot, e.dir * clamp(Math.atan2(e.vy, Math.abs(e.vx) + 1), -0.25, 0.25), Math.min(1, dt * 2));
+  e.flip = e.dir;
+  e.phase += dt * sp.wave[2] * 6.2831 * spd;
+  if ((e.dir > 0 && e.x - w * 0.6 > W.w) || (e.dir < 0 && e.x + w * 0.6 < 0)) e.dead = true;
+}
+
+function updJelly(e, dt) {
+  const U = W.U, spd = S.speed;
+  const prev = Math.sin(e.phase);
+  e.phase += dt * e.sp.wave[2] * 6.2831 * spd;
+  const s = Math.sin(e.phase);
+  if (prev < 0.6 && s >= 0.6) e.vy -= rnd(26, 40) * U;           // propulsion on contraction
+  e.vy += 9 * U * dt;                                              // slight sink
+  e.vy *= Math.pow(0.35, dt);
+  e.x += e.vx * dt * spd; e.y += e.vy * dt * spd;
+  const h = entH(e);
+  if (e.y < W.surf + h * 0.7) e.vy += 30 * U * dt;
+  if (e.y > W.floor - h * 0.3) e.vy -= 30 * U * dt;
+  if (e.x < -100 * U || e.x > W.w + 100 * U) e.vx = -e.vx;
+  e.rot = Math.sin(e.phase * 0.21 + e.bob) * 0.12;
+  const night = W.env ? W.env.night : 0;
+  e.glow = night * 0.55 * (0.7 + 0.3 * Math.sin(e.phase));
+  e.alpha = clamp(e.alpha + dt * 0.5 * e.fade, 0, 0.92);
+  if (e.fade < 0 && e.alpha <= 0) e.dead = true;
+}
+
+function updSeahorse(e, dt) {
+  e.age += dt;
+  if (e.anchor) e.hx = e.anchor.x + (e.ox ??= rnd(-30, 30) * W.U);
+  e.x = e.hx + Math.sin(e.age * 0.25) * 25 * W.U;
+  e.y = e.hy + Math.sin(e.age * 0.6) * 8 * W.U;
+  const vx = Math.cos(e.age * 0.25);
+  if (vx > 0.2) e.dir = 1; else if (vx < -0.2) e.dir = -1;
+  e.flip += clamp(e.dir - e.flip, -dt * 1.5, dt * 1.5);
+  e.rot = Math.sin(e.age * 0.6) * 0.06;
+  e.phase += dt * 3;
+}
+
+function update(dt) {
+  W.t += dt;
+  const sharks = W.ents.filter(e => e.key === "shark" && !e.dead);
+  const prey = W.ents.filter(e => e.kind === "fish" && !e.dead);
+  for (const e of W.ents) {
+    if (e.dead) continue;
+    if (e.kind === "fish") updFish(e, dt, sharks);
+    else if (e.kind === "cruiser") updCruiser(e, dt, prey);
+    else if (e.kind === "jelly") updJelly(e, dt);
+    else if (e.kind === "seahorse") updSeahorse(e, dt);
+    else if (e.kind === "decor") e.phase += dt * (e.sp.wave ? e.sp.wave[2] : 0) * 6.2831 * S.speed;
+  }
+  W.ents = W.ents.filter(e => !e.dead);
+  // keep jelly population: more at night
+  const jellies = W.ents.filter(e => e.kind === "jelly" && e.fade > 0);
+  const wantJ = Math.round((S.mode === "reef" ? 2 : 1) + (W.env ? W.env.night : 0) * 4);
+  if (jellies.length < wantJ && Math.random() < dt * 0.1) spawnJelly();
+  if (jellies.length > wantJ + 1 && Math.random() < dt * 0.05) jellies[0].fade = -1;
+  // refill fish lost to sharks or fish-count changes
+  W.refillT = (W.refillT || 0) - dt;
+  if (W.refillT <= 0) {
+    W.refillT = rnd(3, 7);
+    const c = fishCount();
+    if (c < S.fish) {
+      const k = wpick(MODES[S.mode].fish);
+      if (k) spawnFish(k, { fromEdge: true, n: SP[k].school ? Math.min(S.fish - c, Math.round(rnd(2, 5))) : 1 });
+    } else if (c > S.fish) {
+      const f = W.ents.find(e => e.kind === "fish"); if (f) f.dead = true;
+    }
+  }
+  // visitors
+  if (S.events > 0) {
+    W.nextEvent -= dt * S.events;
+    if (W.nextEvent <= 0) { if (!busyBig()) startEvent(); W.nextEvent = rnd(12, 32); }
+  }
+  // particles
+  for (const p of W.parts) {
+    p.life -= dt;
+    if (p.type === 0) {
+      p.ph += dt * 4; p.x += Math.sin(p.ph) * 12 * W.U * dt; p.y += p.vy * dt * S.speed; p.s *= 1 + dt * 0.05;
+      if (p.y < W.surf + 2 * W.U) { p.life = 0; if (Math.random() < 0.3) spray(p.x, W.surf, 1); }
+    } else if (p.type === 2) {
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a = clamp(p.life, 0, 1);
+      if (p.vy > 0 && p.y > W.surf + 2 * W.U) p.life = 0;
+    } else if (p.type === 3) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.a = clamp(p.life, 0, 1);
+    }
+  }
+  W.parts = W.parts.filter(p => p.life > 0);
+  for (const f of W.food) {
+    f.ph += dt * 2;
+    const ground = W.floor + 10 * W.U;
+    if (f.y < ground) { f.y += f.vy * dt * S.speed; f.x += Math.sin(f.ph) * 6 * W.U * dt; }
+    f.life -= dt;
+  }
+  W.food = W.food.filter(f => f.life > 0);
+}
+
+/* ------------------------------------------------------------------ time of day */
+const PAL = {
+  day:   { skyTop: [0.24, 0.52, 0.86], skyBot: [0.72, 0.86, 0.96], lightCol: [1, 1, 0.97], light: 1,    night: 0, dusk: 0, sky: [1, 1, 1] },
+  dusk:  { skyTop: [0.16, 0.18, 0.42], skyBot: [0.98, 0.58, 0.34], lightCol: [1, 0.78, 0.6], light: 0.62, night: 0.15, dusk: 1, sky: [1, 0.78, 0.62] },
+  night: { skyTop: [0.005, 0.012, 0.04], skyBot: [0.04, 0.07, 0.14], lightCol: [0.55, 0.68, 1], light: 0.2,  night: 1, dusk: 0, sky: [0.35, 0.4, 0.6] },
+};
+function mixPal(a, b, t) {
+  const o = {};
+  for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, i) => lerp(v, b[k][i], t)) : lerp(a[k], b[k], t);
+  return o;
+}
+function todTarget() {
+  let pal;
+  if (S.tod !== "auto") pal = PAL[S.tod];
+  else {
+    const d = new Date(); const h = d.getHours() + d.getMinutes() / 60;
+    const s = Math.sin((h - 6.5) / 12 * Math.PI);       // >0 daytime, peak ~12:30
+    const dayness = clamp((s + 0.12) / 0.4, 0, 1);
+    pal = mixPal(PAL.night, PAL.day, dayness * dayness * (3 - 2 * dayness));
+    const duskness = Math.exp(-Math.pow((s - 0.02) / 0.14, 2));
+    pal = mixPal(pal, PAL.dusk, duskness * 0.85);
+  }
+  const water = MODES[S.mode].water;
+  const k = pal.light;
+  pal.waterTop = water[0].map((v, i) => v * (0.12 + 0.88 * k) * (i === 0 ? lerp(1, 1.5, pal.dusk) : 1));
+  pal.waterBot = water[1].map(v => v * (0.25 + 0.75 * k));
+  pal.fog = pal.waterTop.map((v, i) => lerp(v, pal.waterBot[i], 0.45));
+  return pal;
+}
+function stepEnv(dt) {
+  const tgt = todTarget();
+  if (!W.env) { W.env = tgt; return; }
+  W.env = mixPal(W.env, tgt, Math.min(1, dt * 1.2));
+}
+
+/* ------------------------------------------------------------------ render */
+function setCommon(prog) {
+  const u = prog.u;
+  gl.uniform2f(u.uRes, W.w, W.h);
+  if (u.uTime) gl.uniform1f(u.uTime, W.t);
+  if (u.uSurface) gl.uniform1f(u.uSurface, W.surf);
+  if (u.uFloor) gl.uniform1f(u.uFloor, W.floor);
+  if (u.uU) gl.uniform1f(u.uU, W.U);
+}
+function render() {
+  const env = W.env;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.disable(gl.BLEND);
+  gl.useProgram(bgProg.p); setCommon(bgProg);
+  const b = bgProg.u;
+  gl.uniform1f(b.uDpr, W.dpr); gl.uniform1f(b.uLight, env.light); gl.uniform1f(b.uNight, env.night); gl.uniform1f(b.uDusk, env.dusk);
+  gl.uniform3fv(b.uSkyTop, env.skyTop); gl.uniform3fv(b.uSkyBot, env.skyBot);
+  gl.uniform3fv(b.uWaterTop, env.waterTop); gl.uniform3fv(b.uWaterBot, env.waterBot); gl.uniform3fv(b.uLightCol, env.lightCol);
+  gl.bindVertexArray(bgVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(sprProg.p); setCommon(sprProg);
+  const u = sprProg.u;
+  gl.uniform1f(u.uLight, env.light); gl.uniform1f(u.uNight, env.night);
+  gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uLightCol, env.lightCol); gl.uniform3fv(u.uSkyLight, env.sky);
+  gl.uniform1i(u.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+  gl.bindVertexArray(sprVao);
+  const order = W.ents.slice().sort((a, b) => b.z - a.z);
+  for (const e of order) {
+    const w = entW(e), h = entH(e);
+    if (e.x + w < -50 || e.x - w > W.w + 50) continue;
+    gl.bindTexture(gl.TEXTURE_2D, e.tx.t);
+    gl.uniform2f(u.uPos, e.x, e.y); gl.uniform2f(u.uSize, w, h);
+    gl.uniform1f(u.uFlip, (e.flip < 0 ? -1 : 1) * Math.max(Math.abs(e.flip), 0.22)); gl.uniform1f(u.uRot, e.rot); gl.uniform1f(u.uMode, e.mode);
+    gl.uniform1f(u.uPhase, e.phase); gl.uniform1f(u.uSq, e.sq);
+    gl.uniform4fv(u.uWave, e.wave);
+    gl.uniform1f(u.uDepth, e.z); gl.uniform1f(u.uAlpha, e.alpha); gl.uniform1f(u.uGlow, e.glow);
+    gl.uniform1f(u.uSurfObj, e.surfObj ? 1 : 0); gl.uniform1f(u.uBright, e.sp.bright || 1); gl.uniform1f(u.uSat, e.sp.sat ?? 1);
+    gl.drawElements(gl.TRIANGLES, SPR_N, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // particles + food
+  let n = 0;
+  const push = (x, y, s, t, a) => { if (n >= PT_MAX) return; const o = n * 5; ptData[o] = x; ptData[o + 1] = y; ptData[o + 2] = s; ptData[o + 3] = t; ptData[o + 4] = a; n++; };
+  for (const f of W.food) push(f.x, f.y, f.s, 1, clamp(f.life / 3, 0, 1));
+  for (const p of W.parts) push(p.x, p.y, p.s, p.type, p.a);
+  if (n) {
+    gl.useProgram(ptProg.p); gl.uniform2f(ptProg.u.uRes, W.w, W.h); gl.uniform1f(ptProg.u.uDpr, W.dpr);
+    gl.uniform1f(ptProg.u.uLight, env.light); gl.uniform3fv(ptProg.u.uLightCol, env.lightCol);
+    gl.bindVertexArray(ptVao); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, ptData, 0, n * 5);
+    gl.drawArrays(gl.POINTS, 0, n);
+  }
+  gl.bindVertexArray(null);
+}
+
+/* ------------------------------------------------------------------ sound */
+const Snd = {
+  ctx: null, master: null, amb: null,
+  ensure() {
+    if (this.ctx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain(); this.master.gain.value = 0; this.master.connect(ctx.destination);
+    // brown noise bed through a slowly wandering low-pass: deep water hum
+    const len = ctx.sampleRate * 6, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); let last = 0;
+      for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.2; } }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380; lp.Q.value = 0.7;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07; const lfoG = ctx.createGain(); lfoG.gain.value = 160;
+    lfo.connect(lfoG); lfoG.connect(lp.frequency);
+    const g = ctx.createGain(); g.gain.value = 0.55;
+    src.connect(lp); lp.connect(g); g.connect(this.master);
+    src.start(); lfo.start();
+    return true;
+  },
+  apply() {
+    if (S.sound === "on") {
+      if (!this.ensure()) return;
+      this.ctx.resume();
+      this.master.gain.setTargetAtTime(S.vol * 0.6, this.ctx.currentTime, 0.4);
+    } else if (this.ctx) {
+      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+    }
+  },
+  live() { return this.ctx && S.sound === "on" && this.ctx.state === "running"; },
+  tone(f0, f1, dur, vol, type = "sine") {
+    if (!this.live()) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
+  bubble() { const f = rnd(380, 900); this.tone(f, f * rnd(1.8, 2.6), rnd(0.05, 0.09), rnd(0.03, 0.07)); },
+  plop() { this.tone(260, 520, 0.09, 0.12); setTimeout(() => this.bubble(), 60); },
+  nibble() { this.tone(1200, 1700, 0.03, 0.025); },
+  gulp() { this.tone(180, 55, 0.28, 0.35); setTimeout(() => this.tone(140, 50, 0.2, 0.2), 120); },
+  spout() {
+    if (!this.live()) return;
+    const c = this.ctx, t = c.currentTime, len = c.sampleRate * 1.2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+    const s = c.createBufferSource(); s.buffer = b; const bp = c.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1400; bp.Q.value = 0.6;
+    const g = c.createGain(); g.gain.value = 0.25; s.connect(bp); bp.connect(g); g.connect(this.master); s.start(t);
+  },
+};
+
+/* ------------------------------------------------------------------ UI */
+const $ = id => document.getElementById(id);
+let toastT = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 1600); }
+function togglePanel(id, force) {
+  const p = $(id); const open = force ?? !p.classList.contains("open");
+  for (const q of document.querySelectorAll(".panel")) if (q !== p) q.classList.remove("open");
+  p.classList.toggle("open", open);
+}
+function syncUI() {
+  const seg = (id, v) => { for (const b of $(id).children) b.classList.toggle("on", b.dataset.v === String(v)); };
+  seg("seg-mode", S.mode); seg("seg-tod", S.tod); seg("seg-sound", S.sound); seg("seg-q", S.q); seg("seg-fps", S.fps);
+  $("s-fish").value = S.fish; $("o-fish").textContent = S.fish;
+  $("s-speed").value = S.speed; $("o-speed").textContent = (+S.speed).toFixed(2) + "×";
+  $("s-events").value = S.events; $("o-events").textContent = (+S.events).toFixed(1) + "×";
+  $("s-vol").value = S.vol; $("o-vol").textContent = Math.round(S.vol * 100) + "%";
+  $("fps").style.display = S.fps === "on" ? "block" : "none";
+}
+function setMode(m) { if (S.mode === m) return; S.mode = m; saveSettings(); populate(); syncUI(); toast(m === "reef" ? "Reef" : "Classic"); }
+function setQuality(q) { S.q = q; saveSettings(); layoutDims(); relayout(); syncUI(); }
+const TODS = ["auto", "day", "dusk", "night"];
+function bindSeg(id, fn) { $(id).addEventListener("click", ev => { const v = ev.target.dataset && ev.target.dataset.v; if (v) fn(v); }); }
+bindSeg("seg-mode", setMode);
+bindSeg("seg-tod", v => { S.tod = v; saveSettings(); syncUI(); });
+bindSeg("seg-sound", v => { S.sound = v; saveSettings(); Snd.apply(); syncUI(); });
+bindSeg("seg-q", setQuality);
+bindSeg("seg-fps", v => { S.fps = v; saveSettings(); syncUI(); });
+for (const [id, key] of [["s-fish", "fish"], ["s-speed", "speed"], ["s-events", "events"], ["s-vol", "vol"]])
+  $(id).addEventListener("input", ev => { S[key] = +ev.target.value; saveSettings(); syncUI(); if (key === "vol") Snd.apply(); });
+$("b-redraw").onclick = () => populate();
+$("b-help").onclick = () => togglePanel("help", true);
+$("b-credits").onclick = () => togglePanel("credits", true);
+$("gear").onclick = ev => { ev.stopPropagation(); togglePanel("settings"); };
+for (const x of document.querySelectorAll("[data-close]")) x.onclick = () => x.parentElement.classList.remove("open");
+for (const p of document.querySelectorAll(".panel, #gear")) { p.addEventListener("click", ev => ev.stopPropagation()); p.addEventListener("dblclick", ev => ev.stopPropagation()); }
+{
+  const ul = $("credit-list");
+  const names = { clown: "Clownfish", bluetang: "Blue tang", yellowtang: "Yellow tang", angel: "Emperor angelfish", chromis: "Green chromis", mackerel: "Mackerel",
+    butterfly: "Butterflyfish", goldfish: "Goldfish", shark: "Blacktip reef shark", whale: "Humpback whale", monster: "Sea monster", turtle: "Green sea turtle",
+    manta: "Manta ray", moray: "Moray eel", sub: "Submarine", ship: "Ship", duck: "Duck", swan: "Swan", jelly: "Moon jellyfish", seahorse: "Seahorse",
+    kelp: "Kelp", seaweed: "Seaweed", castle: "Castle", rock: "Rock", rock2: "Rock", brain: "Brain coral", staghorn: "Staghorn coral", seafan: "Sea fan", anemone: "Sea anemone" };
+  for (const [k, c] of Object.entries(CREDITS)) {
+    const li = document.createElement("li");
+    const a = document.createElement("a"); a.href = c.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = c.title;
+    const b = document.createElement("b"); b.textContent = (names[k] || k) + " ";
+    li.append(b, document.createElement("br"), a, document.createTextNode(" · " + (c.author || "unknown") + " · " + c.license));
+    ul.append(li);
+  }
+}
+
+function quit() {
+  window.close();
+  setTimeout(() => toast("Close the window with ⌘W"), 250);
+}
+const SPAWN = { s: "shark", w: "whale", b: "ship", u: "sub", d: "duck", n: "swan", k: "monster", j: "jelly", e: "moray", y: "manta", g: "turtle" };
+window.addEventListener("keydown", ev => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  if (ev.target.tagName === "INPUT") return;
+  const k = ev.key.toLowerCase();
+  Snd.apply();
+  if (k === "escape") { for (const p of document.querySelectorAll(".panel")) p.classList.remove("open"); return; }
+  if (k === "p" || k === " ") { W.paused = !W.paused; toast(W.paused ? "Paused" : "Resumed"); ev.preventDefault(); return; }
+  if (k === "r") { populate(); toast("Redrawn"); return; }
+  if (k === "m") { setMode(S.mode === "classic" ? "reef" : "classic"); return; }
+  if (k === "t") { S.tod = TODS[(TODS.indexOf(S.tod) + 1) % TODS.length]; saveSettings(); syncUI(); toast("Time: " + S.tod); return; }
+  if (k === "a") { S.sound = S.sound === "on" ? "off" : "on"; saveSettings(); Snd.apply(); syncUI(); toast("Sound " + S.sound); return; }
+  if (k === "o") { togglePanel("settings"); return; }
+  if (k === "c") { togglePanel("credits"); return; }
+  if (k === "h" || k === "?") { togglePanel("help"); return; }
+  if (k === "q") { quit(); return; }
+  if (k === "f") { const sp = wpick(MODES[S.mode].fish); if (sp) { spawnFish(sp, { fromEdge: true }); S.fish = Math.min(70, fishCount()); saveSettings(); syncUI(); } return; }
+  if (SPAWN[k]) { const key = SPAWN[k]; if (key === "jelly" ? hasTex("jelly") : hasTex(key)) startEvent(key); else toast("No " + key + " in this build"); }
+});
+let clickT = 0;
+canvas.addEventListener("click", ev => {
+  Snd.apply();
+  clearTimeout(clickT);
+  const x = ev.clientX, y = ev.clientY;
+  clickT = setTimeout(() => { for (const p of document.querySelectorAll(".panel")) p.classList.remove("open"); dropFood(x, y); }, 230);
+});
+canvas.addEventListener("dblclick", () => {
+  clearTimeout(clickT);
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+});
+let idleT = 0;
+function poke() { document.body.classList.add("active"); document.body.classList.remove("idle"); clearTimeout(idleT);
+  idleT = setTimeout(() => { if (!document.querySelector(".panel.open")) { document.body.classList.remove("active"); document.body.classList.add("idle"); } }, 2500); }
+window.addEventListener("mousemove", poke);
+
+function relayout() {
+  for (const e of W.ents) if (e.kind === "decor") placeOnFloor(e);
+  for (const e of W.ents) {
+    if (e.kind === "cruiser" && e.sp.surface) { const h = entH(e); e.y0 = W.surf - h * e.sp.surface + h / 2; }
+    else if (e.kind === "cruiser" && e.key === "whale") e.y = W.surf + entH(e) * 0.45 + 4 * W.U;
+    if (e.kind === "seahorse" && e.anchor) e.hy = e.anchor.y - entH(e.anchor) * 0.15;
+  }
+}
+let prevW = 0, prevH = 0;
+window.addEventListener("resize", () => {
+  const ow = W.w, oh = W.h;
+  layoutDims();
+  if (ow && oh) for (const e of W.ents) if (e.kind !== "decor") { e.x *= W.w / ow; e.y *= W.h / oh; if (e.tgt) e.tgt = null; }
+  relayout();
+});
+
+/* ------------------------------------------------------------------ main loop */
+let last = performance.now(), fpsN = 0, fpsT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  stepEnv(dt);
+  if (!W.paused) update(dt);
+  render();
+  fpsN++; fpsT += dt;
+  if (fpsT > 0.5) { if (S.fps === "on") $("fps").textContent = Math.round(fpsN / fpsT) + " fps · " + W.ents.length + " sprites · " + W.parts.length + " particles"; fpsN = 0; fpsT = 0; }
+  requestAnimationFrame(frame);
+}
+loadTextures().then(() => {
+  $("loading").remove();
+  layoutDims(); syncUI();
+  populate();
+  W.home = W.ents.find(e => e.home) || null;
+  stepEnv(1);
+  if (S.sound === "on") Snd.apply();
+  poke();
+  requestAnimationFrame(t => { last = t; frame(t); });
+});
+// debug / test hook
+window.PQ = { W, S, startEvent, populate, setMode, dropFood };
+</script>
+</body>
+</html>

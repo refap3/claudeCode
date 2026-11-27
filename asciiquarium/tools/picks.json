@@ -1,0 +1,263 @@
+{
+ "clown": {
+  "src": "clown/10",
+  "max": 384,
+  "model": "u2net",
+  "local": true
+ },
+ "bluetang": {
+  "src": "bluetang/17",
+  "max": 384,
+  "flip": true,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "yellowtang": {
+  "src": "yellowtang/00",
+  "max": 384,
+  "flip": true,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "angel": {
+  "src": "angel/00",
+  "max": 448,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "jelly": {
+  "src": "jelly/17",
+  "method": "luma",
+  "lo": 14,
+  "hi": 150,
+  "max": 448,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "seahorse": {
+  "src": "seahorse/03",
+  "max": 384,
+  "flip": false,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "turtle": {
+  "src": "turtle/05",
+  "max": 640,
+  "flip": true,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "shark": {
+  "src": "shark/06",
+  "max": 800,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "whale": {
+  "src": "whale/03",
+  "max": 800,
+  "fetch": 1920,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "sub": {
+  "src": "sub/10",
+  "max": 800,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "duck": {
+  "src": "duck/10",
+  "max": 320,
+  "crop": [
+   0,
+   0,
+   1,
+   0.6
+  ],
+  "model": "birefnet-general",
+  "local": true
+ },
+ "swan": {
+  "src": "swan/10",
+  "max": 448,
+  "crop": [
+   0,
+   0,
+   1,
+   0.55
+  ],
+  "model": "birefnet-general",
+  "local": true
+ },
+ "manta": {
+  "src": "manta2/00",
+  "max": 640,
+  "local": true,
+  "flip": true,
+  "model": "birefnet-general"
+ },
+ "moray": {
+  "src": "moray/03",
+  "max": 640,
+  "local": true,
+  "model": "birefnet-general"
+ },
+ "monster": {
+  "src": "monster/04",
+  "max": 800,
+  "fetch": 1920,
+  "flip": true,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "kelp": {
+  "src": "kelp/05",
+  "max": 448,
+  "crop": [
+   0.15,
+   0,
+   0.85,
+   1
+  ],
+  "model": "birefnet-general",
+  "local": true
+ },
+ "seaweed": {
+  "src": "seaweed/03",
+  "max": 400,
+  "rot": -20,
+  "model": "birefnet-general",
+  "local": true
+ },
+ "castle": {
+  "src": "castle/02",
+  "max": 560,
+  "local": true,
+  "crop": [
+   0.18,
+   0.3,
+   0.98,
+   0.9
+  ],
+  "model": "birefnet-general"
+ },
+ "brain": {
+  "src": "brain/06",
+  "max": 400,
+  "crop": [
+   0.12,
+   0.08,
+   0.78,
+   0.98
+  ],
+  "model": "birefnet-general",
+  "local": true
+ },
+ "staghorn": {
+  "src": "staghorn/00",
+  "max": 448,
+  "crop": [
+   0.05,
+   0.1,
+   0.9,
+   0.92
+  ],
+  "model": "birefnet-general",
+  "local": true
+ },
+ "seafan": {
+  "src": "seafan/00",
+  "max": 448,
+  "local": true,
+  "crop": [
+   0,
+   0,
+   0.86,
+   0.72
+  ],
+  "model": "birefnet-general"
+ },
+ "anemone": {
+  "src": "anemone/08",
+  "max": 400,
+  "local": true,
+  "crop": [
+   0.12,
+   0.18,
+   0.97,
+   0.99
+  ],
+  "model": "birefnet-general"
+ },
+ "rock": {
+  "src": "rock/11",
+  "max": 448,
+  "local": true,
+  "crop": [
+   0.2,
+   0.12,
+   0.88,
+   0.97
+  ],
+  "model": "birefnet-general"
+ },
+ "rock2": {
+  "src": "rock/06",
+  "max": 400,
+  "local": true,
+  "crop": [
+   0.08,
+   0.25,
+   0.62,
+   0.88
+  ],
+  "model": "birefnet-general"
+ },
+ "chromis": {
+  "src": "chromis/03",
+  "max": 320,
+  "local": true,
+  "flip": true,
+  "crop": [
+   0.1,
+   0.1,
+   0.95,
+   0.75
+  ],
+  "model": "birefnet-general"
+ },
+ "mackerel": {
+  "src": "mackerel/01",
+  "max": 384,
+  "local": true,
+  "model": "birefnet-general"
+ },
+ "butterfly": {
+  "src": "butterfly/03",
+  "max": 320,
+  "local": true,
+  "model": "birefnet-general"
+ },
+ "goldfish": {
+  "src": "goldfish/05",
+  "max": 320,
+  "local": true,
+  "flip": true,
+  "model": "birefnet-general"
+ },
+ "ship": {
+  "src": "ship/02",
+  "max": 800,
+  "local": true,
+  "flip": true,
+  "crop": [
+   0,
+   0.04,
+   1,
+   0.855
+  ],
+  "model": "birefnet-general"
+ }
+}
