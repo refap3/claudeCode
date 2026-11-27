@@ -40,3 +40,6 @@ ENV/
 
 # Claude
 .claude/
+
+# Playwright MCP captures
+.playwright-mcp/
