@@ -27,6 +27,10 @@ Double-click `photoquarium.cmd` in Explorer, or run it from cmd/PowerShell. It f
 
 **Why there is still a thin title bar:** Chrome cannot open a truly frameless window from a local HTML file. `--app` gives the most minimal window you can get; `--kiosk` is frameless but fullscreen only.
 
+### iPad / iPhone
+
+`ipad.html` is the same tank with touch controls: tap to drop food, tap to show ⚙, and the settings panel gets buttons for every visitor plus Pause and Fullscreen. With GitHub Pages enabled on this repo, open `https://refap3.github.io/claudeCode/photoquarium/ipad.html` in Safari and use **Share → Add to Home Screen**; launched from the icon it runs fullscreen without browser bars. Regenerate it after a rebuild with `python3 tools/ipad_patch.py photoquarium.html ipad.html`.
+
 ## Controls
 
 | Input | Action |
