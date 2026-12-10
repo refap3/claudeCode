@@ -39,7 +39,7 @@ set "URL=file:///!HTML:\=/!"
 set "URL=!URL: =%%20!"
 
 rem Separate profile: lets the window size apply, allows sound without a click, keeps your main profile untouched.
-start "" "%BROWSER%" --app="!URL!" --user-data-dir="%LocalAppData%\%NAME%-browser" --window-size=%SIZE% --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required %EXTRA%
+start "" "%BROWSER%" %EXTRA% --app="!URL!" --user-data-dir="%LocalAppData%\%NAME%-browser" --window-size=%SIZE% --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required
 exit /b 0
 
 :help
