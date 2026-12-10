@@ -34,9 +34,8 @@ for %%B in (
 ) do if not defined BROWSER if exist "%%~B" set "BROWSER=%%~B"
 if not defined BROWSER goto nobrowser
 
-rem file:/// URL: forward slashes, spaces as %20
+rem file:/// URL, forward slashes; spaces left as-is (Chrome encodes them) since a literal percent sign breaks when Stream Deck passes a "%*" argument
 set "URL=file:///!HTML:\=/!"
-set "URL=!URL: =%%20!"
 
 rem Separate profile: lets the window size apply, allows sound without a click, keeps your main profile untouched.
 start "" "%BROWSER%" %EXTRA% --app="!URL!" --user-data-dir="%LocalAppData%\%NAME%-browser" --window-size=%SIZE% --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required
