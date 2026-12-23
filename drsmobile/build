@@ -1,0 +1,19 @@
+#!/bin/sh
+# Build drsMOBILE and optionally install it on a connected phone.
+#   ./build            build release APK  -> app/build/outputs/apk/release/app-release.apk
+#   ./build install    build + adb install -r on the connected device
+#   ./build test       run unit tests
+set -e
+cd "$(dirname "$0")"
+: "${JAVA_HOME:=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
+: "${ANDROID_HOME:=/opt/homebrew/share/android-commandlinetools}"
+export JAVA_HOME ANDROID_HOME
+[ -f local.properties ] || echo "sdk.dir=$ANDROID_HOME" > local.properties
+case "$1" in
+  test) ./gradlew -q testDebugUnitTest && echo "unit tests passed" ;;
+  install)
+    ./gradlew -q assembleRelease
+    command -v adb >/dev/null 2>&1 || { echo "adb not found (brew install android-platform-tools)"; exit 1; }
+    adb install -r app/build/outputs/apk/release/app-release.apk ;;
+  *) ./gradlew -q assembleRelease && ls -l app/build/outputs/apk/release/app-release.apk ;;
+esac

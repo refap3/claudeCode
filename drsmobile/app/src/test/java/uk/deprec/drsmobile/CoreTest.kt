@@ -1,0 +1,65 @@
+package uk.deprec.drsmobile
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CoreTest {
+    private val html = """<html><body><pre> 12/1/2026 12:10 AM        &lt;dir&gt; <A HREF="/CLONE/2026/">2026</A><br> 12/8/2026  5:10 PM     67733211 <A HREF="/2026/12/08-Amy%20Winehouse%20Revisited%20.mp3">08-Amy Winehouse Revisited .mp3</A><br>10/2/2008  1:36 PM     25318736 <A HREF="/2007/09/15-Lieder%20&amp;%20Gedichte.wma">x</A><br></pre></body></html>"""
+
+    @Test fun parsesIisListing() {
+        val e = Listing.parse(html)
+        assertEquals(3, e.size)
+        assertEquals(Entry("/CLONE/2026/", true, 0), e[0])
+        assertEquals(Entry("/2026/12/08-Amy Winehouse Revisited .mp3", false, 67733211), e[1])
+        assertEquals("/2007/09/15-Lieder & Gedichte.wma", e[2].path)
+    }
+
+    @Test fun encodesPaths() {
+        assertEquals("/2007/09/15-Lieder%20%26%20Gedichte.wma", Paths.encode("/2007/09/15-Lieder & Gedichte.wma"))
+        assertEquals("/2006/12/03-Gr%C3%BCnbein%201%2B1.wma", Paths.encode("/2006/12/03-Grünbein 1+1.wma"))
+        assertEquals("/2006/12/03-Grünbein 1+1.wma", Paths.decode("/2006/12/03-Gr%C3%BCnbein%201+1.wma"))
+    }
+
+    @Test fun trackInfo() {
+        assertEquals(TrackInfo("Oe1 Nachtmusik", "2026-12-01", "01:03"), TrackInfo.of("/CLONE/2026/12/01-0103-Oe1 Nachtmusik .mp3"))
+        assertEquals(TrackInfo("Amy Winehouse Revisited", "2026-12-08", ""), TrackInfo.of("/2026/12/08-Amy Winehouse Revisited .mp3"))
+        assertEquals(TrackInfo("Amy Winehouse Die letzte Poplegende", "2023-09-29", "22:00"), TrackInfo.of("/2023/09/29-2200-Amy Winehouse Die letzte Poplegende .mp3"))
+        assertEquals("01. Gesang Ilias", TrackInfo.of("/Ilias/01. Gesang Ilias.wma").title)
+    }
+
+    private val tree = Tree(listOf(
+        Entry("/2026/", true, 0), Entry("/2026/12/", true, 0),
+        Entry("/2026/12/08-Amy Winehouse .mp3", false, 1), Entry("/2026/12/02-Literatur .mp3", false, 1),
+        Entry("/2007/", true, 0), Entry("/2007/09/", true, 0), Entry("/2007/09/15-Lieder.wma", false, 1),
+        Entry("/CLONE/", true, 0), Entry("/CLONE/2026/", true, 0), Entry("/CLONE/2026/12/", true, 0),
+        Entry("/CLONE/2026/12/08-1710-Amy Winehouse .mp3", false, 1), Entry("/CLONE/2026/12/08-0603-Nachtmusik .mp3", false, 1),
+        Entry("/CLONE/2026/12/01-0005-Ambiente .mp3", false, 1), Entry("/CLONE/2026/12/01-0604-screen.png", false, 1),
+        Entry("/special/", true, 0), Entry("/special/Im Gespraech Mann-Borghese.mp3", false, 1),
+        Entry("/1601/", true, 0), Entry("/1601/01/", true, 0), Entry("/1601/01/05 - Audi Filia.mp3", false, 1),
+    ))
+
+    @Test fun browseTree() {
+        assertEquals(listOf("Years", "CLONE", "Special"), tree.children(Ids.ROOT).map { it.title })
+        assertEquals(listOf("d:/2026/"), tree.children(Ids.YEARS).map { it.id }) // 2007 is WMA-only → hidden
+        assertEquals(listOf("d:/1601/", "d:/special/"), tree.children(Ids.SPECIAL).map { it.id })
+        assertEquals(listOf("08-Amy Winehouse .mp3", "02-Literatur .mp3"),
+            tree.children("d:/2026/12/").filterIsInstance<Node.Track>().map { Paths.name(it.path) })
+        val days = tree.children("d:/CLONE/2026/12/")
+        assertEquals(listOf("2026-12-08", "2026-12-01"), days.map { it.title })
+        assertEquals(listOf("08-1710-Amy Winehouse .mp3", "08-0603-Nachtmusik .mp3"),
+            tree.children(days[0].id).filterIsInstance<Node.Track>().map { Paths.name(it.path) })
+        assertEquals(days[0].id, tree.parentId("/CLONE/2026/12/08-1710-Amy Winehouse .mp3"))
+        assertEquals(5, tree.children(Ids.ROOT).size + 2)
+    }
+
+    @Test fun searchScopes() {
+        assertEquals(listOf("/2026/12/08-Amy Winehouse .mp3"), tree.search("WINEHOUSE", years = true).map { it.path })
+        assertEquals(listOf("/CLONE/2026/12/08-1710-Amy Winehouse .mp3"), tree.search("amy wine", years = false).map { it.path })
+        assertEquals(listOf("/special/Im Gespraech Mann-Borghese.mp3"), tree.search("gespräch", years = false).map { it.path })
+        assertEquals(listOf("/1601/01/05 - Audi Filia.mp3"), tree.search("filia", years = false).map { it.path })
+        assertTrue(tree.search("lieder", years = true).isEmpty()) // wma hidden
+        assertFalse(Paths.isYearsScope("/1601/01/x.mp3"))
+    }
+}

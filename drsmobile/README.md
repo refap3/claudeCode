@@ -1,0 +1,93 @@
+# drsMOBILE
+
+Android app (phone + Android Auto) for playing the radio recordings archive at
+`https://drsdown.deprec.uk/` (IIS directory listing behind Cloudflare Access).
+
+## Features
+
+- **Browse**: Years (2006–2026 → month → tracks), CLONE (year → month → day → tracks), Special (Ilias, special, 1601). Newest first.
+- **Select & play**: tapping a track plays its list from that track on. Long-press starts multi-select; the selection bar has
+  *Play* (replaces the queue), *Add to queue*, *Download*, *Select all*.
+- **Player**: play/pause, next/previous, −15 s / +30 s, seek bar, queue (tap to jump, × to remove). Media notification + lock screen.
+- **Search**: case-insensitive partial name match on a cached index, in two separate scopes:
+  - **Years**: the 2006–2026 folders
+  - **CLONE + Special**: CLONE, Ilias, special, 1601
+
+  Several words must all match (`amy wine`). Umlauts are folded (`gespräch` finds `Gespraech`).
+- **Resume**: remembers the position per track (progress bar in lists). Finished tracks are marked *played*.
+- **Spotty internet**:
+  - the stream goes through a 2 GB disk cache (LRU)
+  - a prefetcher downloads the whole current track from the playback position on, then the start of the next track
+  - network errors are retried forever with back-off, so a dead spot shows *Buffering* and then playback continues
+- **Download**: a full local copy (*Download* in the selection bar, or *Download whole track* in the player). It plays offline
+  and is **deleted automatically once played to the end**. Unplayed downloads older than 30 days are also removed.
+  Downloads resume after a connection drop (HTTP Range).
+- **Android Auto**: the same Years / CLONE / Special tree, a partly/fully played marker, and voice search
+  ("play *Nachtmusik* on drsMOBILE"). If you pick a single track in the car, the rest of its folder is queued too, so next/previous work.
+
+WMA files (~3,500, mostly 2006–2015) are **hidden**: Android can't decode WMA. Folders that only hold WMA don't appear.
+PNG/PDF/TXT are hidden too.
+
+## Setup on the phone
+
+1. Install the APK (sideload: `./build install` with USB/wireless debugging, or copy `app-release.apk` to the phone).
+2. On first start you land on **Settings**: enter `CF-Access-Client-Id` and `CF-Access-Client-Secret`, then tap **Save & load index**.
+   The full scan takes about 20 s. The secret is stored encrypted with an Android Keystore key; it is not in the APK or the repo.
+3. **Android Auto** shows sideloaded apps only after you enable *Unknown sources*: in the Android Auto settings, tap *Version*
+   10× to unlock developer mode, then ⋮ → *Developer settings* → **Unknown sources**.
+
+## Index refresh
+
+- The index is cached on the phone, so search and browse work offline.
+- On app start it runs a *quick update*: CLONE, the newest year, the special folders and any new top-level folder (a few seconds).
+- A full re-scan runs automatically once a week, or on demand under Settings → *Full re-scan*.
+- The ⟳ button in Browse runs a quick update.
+
+## Build
+
+Requires JDK 17 + Android SDK (installed via Homebrew, no sudo):
+
+```sh
+brew install openjdk@17 android-platform-tools
+brew install --cask android-commandlinetools
+sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+```
+
+```sh
+./build            # release APK -> app/build/outputs/apk/release/app-release.apk (~2.3 MB)
+./build install    # build + adb install -r on the connected phone
+./build test       # unit tests (listing parser, path encoding, tree, search scopes)
+```
+
+The release build is minified and signed with the local debug key, which is fine for personal sideloading.
+Keep using the same Mac, or updates will need an uninstall first because the key changes.
+
+## Architecture
+
+| File | Role |
+|---|---|
+| `Listing.kt` | IIS listing parser, path decode/encode, `TrackInfo` (title/date/time from `DD-[HHMM-]Title.ext`), search matcher |
+| `IndexRepo.kt` | crawls the server (8 parallel requests), persists `index.tsv`, quick/full refresh |
+| `Tree.kt` | browse tree + search over an index snapshot; shared by the phone UI and Android Auto |
+| `PlaybackService.kt` | Media3 `MediaLibraryService`: ExoPlayer, cache, patient retry policy, resume positions, auto-delete, Android Auto browse/search |
+| `Prefetcher.kt` | `CacheWriter` that fills the disk cache ahead of playback |
+| `Downloads.kt` | WorkManager download worker (foreground, Range resume) |
+| `Settings.kt` | server URL + Cloudflare token (Keystore-encrypted) |
+| `ui/` | Compose UI: Browse, Search, Downloads, Settings, mini/full player |
+
+All HTTP is forced to HTTP/1.1. Over HTTP/2 the player's paused stream holds the shared connection window, which starved
+the prefetcher to about 150 KB/s. The player reads the cache read-only; the prefetcher is the only writer and commits 2 MB
+fragments, so prefetched audio is playable at once.
+
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.0 (Android)`.
+Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
+reported as an error, so the index is never replaced by a login page.
+
+## Known server-side limits
+
+- **CLONE lives on the NAS, the year folders on the server's DAS.** CLONE reads are much slower and sometimes stall: the headers
+  arrive in 0.1 s, then the body trickles (e.g. `22-1930-Hector Berlioz…mp3` gives less than 1 MB in 2 min at offset 180 MB),
+  while year-folder files run at 7–11 MB/s. The app copes (buffering + endless retry), but on CLONE tracks the prefetch
+  can't get far ahead. If CLONE playback stutters in the car, use *Download* while on Wi-Fi.
+- IIS rejects paths containing `+` (`allowDoubleEscaping=false`): `/2018/05/13-Kraeuterdorf Irschen ++ Salzburg …mp3` returns 404.
+  Fix on the server (rename the file, or set `<requestFiltering allowDoubleEscaping="true"/>` in `web.config`).
