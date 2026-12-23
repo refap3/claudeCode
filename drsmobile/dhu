@@ -1,0 +1,17 @@
+#!/bin/sh
+# Show the phone's Android Auto screen on the Mac (Desktop Head Unit), to try drsMOBILE without a car.
+#   ./dhu          USB direct (recommended): phone on a USB cable, NO head unit server needed
+#   ./dhu adb      via adb (USB or wireless): phone → Android Auto settings → ⋮ → "Start head unit server"
+# If the window stays black / disconnects: Android Auto is stuck in "Already connected" —
+#   adb shell am force-stop com.google.android.projection.gearhead   then try again.
+set -e
+: "${ANDROID_HOME:=/opt/homebrew/share/android-commandlinetools}"
+DHU="$ANDROID_HOME/extras/google/auto/desktop-head-unit"
+[ -x "$DHU" ] || { echo "DHU missing: sdkmanager --sdk_root=$ANDROID_HOME \"extras;google;auto\""; exit 1; }
+cd "$(dirname "$DHU")"
+if [ "$1" = "adb" ]; then
+  shift
+  adb forward tcp:5277 tcp:5277
+  exec ./desktop-head-unit "$@"
+fi
+exec ./desktop-head-unit --usb "$@"

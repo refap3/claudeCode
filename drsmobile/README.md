@@ -36,6 +36,20 @@ PNG/PDF/TXT are hidden too.
 3. **Android Auto** shows sideloaded apps only after you enable *Unknown sources*: in the Android Auto settings, tap *Version*
    10× to unlock developer mode, then ⋮ → *Developer settings* → **Unknown sources**.
 
+## Try Android Auto without a car (Desktop Head Unit)
+
+```sh
+sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "extras;google;auto"   # once
+./dhu          # USB direct (recommended): phone on a USB cable, no head unit server needed
+./dhu adb      # via adb (USB or wireless): first start the head unit server on the phone
+```
+
+- **Head unit server** (only for `./dhu adb`): Android Auto settings → unlock developer mode (tap *Version* 10×) → ⋮ → **Start head unit server**.
+- **Black window / immediate disconnect:** Android Auto keeps a stale *"Already connected"* session (visible in logcat as
+  `IllegalStateException: Already connected`, `CAR.AUTH … not allowed`). Run
+  `adb shell am force-stop com.google.android.projection.gearhead` and try again.
+- **Console:** the DHU quits when its stdin closes, so start it from a terminal, or in the background as `tail -f /dev/null | ./dhu &`.
+
 ## Index refresh
 
 - The index is cached on the phone, so search and browse work offline.
