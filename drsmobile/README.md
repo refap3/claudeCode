@@ -118,3 +118,22 @@ reported as an error, so the index is never replaced by a login page.
   can't get far ahead. If CLONE playback stutters in the car, use *Download* while on Wi-Fi.
 - IIS rejects paths containing `+` (`allowDoubleEscaping=false`): `/2018/05/13-Kraeuterdorf Irschen ++ Salzburg …mp3` returns 404.
   Fix on the server (rename the file, or set `<requestFiltering allowDoubleEscaping="true"/>` in `web.config`).
+
+## WMA → MP3 conversion (server side)
+
+`tools/wma2mp3.ps1` converts the archive's WMA recordings to MP3 next to the originals, so the app (which hides WMA) can play them.
+It runs on the archive server (copy to `C:\drstools\`, ffmpeg auto-downloaded to `C:\ffmpeg` if missing):
+
+```powershell
+.\wma2mp3.ps1 -DryRun                # count / size / free space, no changes
+.\wma2mp3.ps1 -Limit 3               # test 3 files
+.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + duration ±2 s)
+```
+
+- CBR bitrate matched to the source: ≤100 kbps WMA (2006–2013, 64 kbps) → 96 kbps MP3, otherwise 128 kbps.
+- ffmpeg runs at Idle priority (2-core server also records); resumable (existing MP3s are skipped); stops below 15 GB free.
+- Timestamps and tags are copied; log in `T:\tempWMrecordaRECORDINGS\wma2mp3.log`.
+- The 2026-12 run is the scheduled task `WMA2MP3` (SYSTEM, at boot +5 min, no time limit), so it survives reboots.
+- copyparty (`cp.deprec.uk`, same tree, same Cloudflare token) cannot transcode (no ffmpeg on its PATH) and is not used by
+  the app. Since 2026-12-24 its `start_copyparty.bat` runs `copyparty-sfx.py -v .::r` (read-only; before: anonymous read+write).
+- After it finishes, run **Settings → Full re-scan** in the app: old years are only re-crawled by the weekly full scan.
