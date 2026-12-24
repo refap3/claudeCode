@@ -43,3 +43,8 @@ ENV/
 
 # Playwright MCP captures
 .playwright-mcp/
+
+# Unredacted network notes, repo is public
+/AIGEN-IPv6.pdf
+/aigen_network_report.md
+/aigen_network_report.pdf
