@@ -25,6 +25,18 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
 - **Android Auto**: the same Years / CLONE / Special tree, a partly/fully played marker, and voice search
   ("play *Nachtmusik* on drsMOBILE"). If you pick a single track in the car, the rest of its folder is queued too, so next/previous work.
 
+- **Cover art**: each recording gets an image found on the web by its title. Sources in order: German Wikipedia
+  (also tried with ae/oe/ue turned back into umlauts), English Wikipedia, then iTunes. A hit counts only if at least two
+  significant title words appear in the page or album title, which filters out junk matches. No match → the Ö1 logo.
+  Only the current and the next track are looked up. Results are cached: hits forever, misses for 30 days; a rate limit
+  pauses lookups for 10 min. These requests use a separate HTTP client, so the Cloudflare token never leaves for third
+  parties. The art shows in Android Auto, the media notification and on the lock screen.
+- **Resume after reconnect**: the queue, track and position are saved continuously. A `MediaButtonReceiver` plus
+  `onPlaybackResumption` let Android / Android Auto restart playback where it stopped, even after the app process died.
+  For the car to resume *by itself* when it connects, enable **Android Auto settings → Start music automatically**.
+  Otherwise Android Auto opens its home screen, and the drsMOBILE media card there resumes with one tap.
+- **Titles**: the recorder's `_` substitutes are shown as `:`/`'` ("Gauss: Essayist", "L'Enfance", "15:54").
+
 WMA files (~3,500, mostly 2006–2015) are **hidden**: Android can't decode WMA. Folders that only hold WMA don't appear.
 PNG/PDF/TXT are hidden too.
 
@@ -86,6 +98,7 @@ Keep using the same Mac, or updates will need an uninstall first because the key
 | `PlaybackService.kt` | Media3 `MediaLibraryService`: ExoPlayer, cache, patient retry policy, resume positions, auto-delete, Android Auto browse/search |
 | `Prefetcher.kt` | `CacheWriter` that fills the disk cache ahead of playback |
 | `Downloads.kt` | WorkManager download worker (foreground, Range resume) |
+| `Artwork.kt` | cover-art lookup (Wikipedia de/en → iTunes → Ö1 logo) + `ArtMatch` relevance check |
 | `Settings.kt` | server URL + Cloudflare token (Keystore-encrypted) |
 | `ui/` | Compose UI: Browse, Search, Downloads, Settings, mini/full player |
 

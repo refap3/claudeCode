@@ -149,6 +149,7 @@ class PlaybackService : MediaLibraryService() {
             }
             saveQueue()
             prefetcher.update(player)
+            fetchArt()
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -182,6 +183,26 @@ class PlaybackService : MediaLibraryService() {
                 player.replaceMediaItem(idx, playable(path) ?: return@launch)
                 player.seekTo(idx, pos)
                 player.prepare()
+            }
+        }
+    }
+
+    /** Find cover art for the current and next track; attach it to the item's metadata only (same URI → no rebuffering). */
+    private fun fetchArt() {
+        val idx = player.currentMediaItemIndex
+        if (idx == C.INDEX_UNSET) return
+        for (i in listOf(idx, idx + 1)) {
+            if (i >= player.mediaItemCount) continue
+            val item = player.getMediaItemAt(i)
+            if (item.mediaMetadata.artworkUri != null) continue
+            val title = Ids.trackPath(item.mediaId)?.let { TrackInfo.of(it).title } ?: continue
+            scope.launch {
+                val url = app.artwork.lookup(title) ?: return@launch
+                val at = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == item.mediaId } ?: return@launch
+                val cur = player.getMediaItemAt(at)
+                if (cur.mediaMetadata.artworkUri != null) return@launch
+                player.replaceMediaItem(at, cur.buildUpon()
+                    .setMediaMetadata(cur.mediaMetadata.buildUpon().setArtworkUri(android.net.Uri.parse(url)).build()).build())
             }
         }
     }
@@ -230,6 +251,7 @@ class PlaybackService : MediaLibraryService() {
                     .setAlbumTitle(Paths.parent(t.path).trim('/'))
                     .setIsBrowsable(false).setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                    .setArtworkUri(app.artwork.cached(t.title)?.let(android.net.Uri::parse))
                     .setExtras(extras)
                     .build()
             ).build()
@@ -333,6 +355,7 @@ class PlaybackService : MediaLibraryService() {
             val prefs = getSharedPreferences("queue", MODE_PRIVATE)
             val paths = prefs.getString("paths", "").orEmpty().split('\n').filter { it.isNotEmpty() }
             val items = resolve(paths.map { MediaItem.Builder().setMediaId(Ids.track(it)).build() })
+            if (items.isEmpty()) throw UnsupportedOperationException("nothing to resume")
             val start = prefs.getInt("index", 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
             val pos = items.getOrNull(start)?.mediaId?.let(Ids::trackPath)?.let { app.positions.resumeAt(it) } ?: 0
             MediaSession.MediaItemsWithStartPosition(items, start, pos)

@@ -74,6 +74,13 @@ data class TrackInfo(val title: String, val date: String, val time: String) {
         private val DATED = Regex("""^(\d{2})-(?:(\d{2})(\d{2})-)?(.*)$""")
         private val YM = Regex("""/((?:19|20)\d\d)/(\d\d)/[^/]*$""")
 
+        /** The recorder wrote '_' for ':' and apostrophes: "Gauss_ Essayist" → "Gauss: Essayist", "L_Enfance" → "L'Enfance", "15_54" → "15:54". */
+        fun clean(title: String): String = title
+            .replace(Regex("_ "), ": ")
+            .replace(Regex("(?<=\\d)_(?=\\d)"), ":")
+            .replace(Regex("(?<=\\p{L})_(?=\\p{L})"), "'")
+            .replace(Regex("\\s+"), " ").trim()
+
         fun of(path: String): TrackInfo {
             val base = Paths.name(path).substringBeforeLast('.').trim()
             val ym = YM.find(path)
@@ -82,9 +89,9 @@ data class TrackInfo(val title: String, val date: String, val time: String) {
                 val (dd, hh, mi, title) = m.destructured
                 val time = if (hh.isNotEmpty() && hh.toInt() < 24 && mi.toInt() < 60) "$hh:$mi" else ""
                 val t = if (time.isEmpty() && hh.isNotEmpty()) "$hh$mi-$title" else title
-                return TrackInfo(t.trim().ifEmpty { base }, "${ym.groupValues[1]}-${ym.groupValues[2]}-$dd", time)
+                return TrackInfo(clean(t).ifEmpty { base }, "${ym.groupValues[1]}-${ym.groupValues[2]}-$dd", time)
             }
-            return TrackInfo(base, "", "")
+            return TrackInfo(clean(base), "", "")
         }
     }
 }

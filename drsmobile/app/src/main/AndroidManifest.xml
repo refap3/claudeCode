@@ -47,6 +47,15 @@
             </intent-filter>
         </service>
 
+        <!-- Lets Android / Android Auto restart playback ("resume where I left off") even after the app process died -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
         <!-- WorkManager foreground worker for full downloads -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

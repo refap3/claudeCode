@@ -20,6 +20,7 @@ class DrsApp : Application() {
     lateinit var index: IndexRepo; private set
     lateinit var positions: Positions; private set
     lateinit var downloads: Downloads; private set
+    lateinit var artwork: Artwork; private set
 
     /** Streaming cache: the prefetcher fills it ahead of playback so dead spots don't stop audio. */
     val cache: SimpleCache by lazy {
@@ -36,6 +37,7 @@ class DrsApp : Application() {
         index = IndexRepo(this, http)
         positions = Positions(this)
         downloads = Downloads(this)
+        artwork = Artwork(this)
         scope.launch {
             index.loadFromDisk()
             if (settings.credentials.value.complete) index.refresh()

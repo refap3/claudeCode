@@ -27,6 +27,9 @@ class CoreTest {
         assertEquals(TrackInfo("Amy Winehouse Revisited", "2026-12-08", ""), TrackInfo.of("/2026/12/08-Amy Winehouse Revisited .mp3"))
         assertEquals(TrackInfo("Amy Winehouse Die letzte Poplegende", "2023-09-29", "22:00"), TrackInfo.of("/2023/09/29-2200-Amy Winehouse Die letzte Poplegende .mp3"))
         assertEquals("01. Gesang Ilias", TrackInfo.of("/Ilias/01. Gesang Ilias.wma").title)
+        assertEquals("Karl-Markus Gauss: Schriftsteller und Essayist", TrackInfo.of("/2026/12/04-Karl-Markus Gauss_ Schriftsteller und Essayist .mp3").title)
+        assertEquals("Hector Berlioz L'Enfance du Christ", TrackInfo.of("/CLONE/2026/12/22-1930-Hector Berlioz L_Enfance du Christ .mp3").title)
+        assertEquals("Disk Writer - 22 Dez 15:54", TrackInfo.of("/2026/12/22-Disk Writer - 22 Dez 15_54.mp3").title)
     }
 
     private val tree = Tree(listOf(
