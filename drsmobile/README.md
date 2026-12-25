@@ -146,10 +146,11 @@ reported as an error, so the index is never replaced by a login page.
 
 - **FLAC can't be played**: IIS has no MIME type for `.flac` and returns 404. The archive has one such file (`/1601/01/36 - Der Winter…flac`).
   Fix on the server: `<staticContent><mimeMap fileExtension=".flac" mimeType="audio/flac" /></staticContent>` in `web.config`.
-- **CLONE lives on the NAS, the year folders on the server's DAS.** CLONE reads are much slower and sometimes stall: the headers
-  arrive in 0.1 s, then the body trickles (e.g. `22-1930-Hector Berlioz…mp3` gives less than 1 MB in 2 min at offset 180 MB),
-  while year-folder files run at 7–11 MB/s. The app copes (buffering + endless retry), but on CLONE tracks the prefetch
-  can't get far ahead. If CLONE playback stutters in the car, use *Download* while on Wi-Fi.
+- **Speed depends on the Cloudflare tunnel connector, not on the folder.** CLONE and the year folders are on the same local disk
+  (~150 MB/s); recordings go to the NAS after 3 months, which is a separate layer. The tunnel has two connectors that share the
+  requests about 50:50. Median per complete MP3, from the IIS logs of 2026-12-23 to 25: NAS connector 3.5 MB/s, Raspberry Pi
+  Zero 2 W on Wi-Fi 0.15–0.2 MB/s. Files already in Cloudflare's cache (4 h) come at 7–10 MB/s either way.
+  Until the slow connector is gone, use *Download* on Wi-Fi for recordings that buffer slowly.
 - IIS rejects paths containing `+` (`allowDoubleEscaping=false`): `/2018/05/13-Kraeuterdorf Irschen ++ Salzburg …mp3` returns 404.
   Fix on the server (rename the file, or set `<requestFiltering allowDoubleEscaping="true"/>` in `web.config`).
 
