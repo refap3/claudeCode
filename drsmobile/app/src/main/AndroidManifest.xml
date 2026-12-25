@@ -56,6 +56,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- Square cover art for Android Auto and the media notification (read-only) -->
+        <provider
+            android:name=".ArtProvider"
+            android:authorities="uk.deprec.drsmobile.art"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
         <!-- WorkManager foreground worker for full downloads -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

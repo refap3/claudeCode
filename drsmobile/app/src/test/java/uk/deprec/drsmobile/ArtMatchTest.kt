@@ -22,6 +22,12 @@ class ArtMatchTest {
         assertFalse(ArtMatch.matches("Oe1 Nachtmusik", "Lounge Klaviermusik - Sexy Nachtmusik"))
     }
 
+    @Test fun squareWindow() {
+        assertEquals(200, SquareArt.window(1000, 400, 400f, 0.5f)) // centred on the face
+        assertEquals(0, SquareArt.window(1000, 400, 50f, 0.4f))    // face near the edge
+        assertEquals(600, SquareArt.window(1000, 400, 990f, 0.4f))
+    }
+
     @Test fun queryHelpers() {
         assertEquals("Hector Berlioz L Enfance du Christ", ArtMatch.query("Hector Berlioz L_Enfance du Christ"))
         assertEquals("Günter Tolar", ArtMatch.umlautVariant("Guenter Tolar"))

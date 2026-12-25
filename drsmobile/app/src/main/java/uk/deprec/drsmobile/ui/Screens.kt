@@ -87,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uk.deprec.drsmobile.BuildConfig
 import uk.deprec.drsmobile.Credentials
 import uk.deprec.drsmobile.DrsApp
 import uk.deprec.drsmobile.Ids
@@ -393,6 +394,9 @@ fun SettingsScreen(app: DrsApp, modifier: Modifier) {
                 }
             }) { Text("Clear cache") }
         }
+        item { HorizontalDivider() }
+        item { Text("About", style = MaterialTheme.typography.titleLarge) }
+        item { Text("drsMOBILE version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})") }
     }
 }
 

@@ -31,6 +31,6 @@ class Http(private val settings: Settings) {
     fun url(path: String): String = settings.credentials.value.baseUrl + Paths.encode(path)
 
     companion object {
-        const val USER_AGENT = "drsMOBILE/1.5 (Android)"
+        const val USER_AGENT = "drsMOBILE/1.6 (Android)"
     }
 }

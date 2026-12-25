@@ -1,6 +1,8 @@
 package uk.deprec.drsmobile
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -9,7 +11,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 
@@ -49,6 +53,7 @@ object ArtMatch {
  * the Cloudflare token must never go to third parties.
  */
 class Artwork(context: Context) {
+    private val dir = File(context.cacheDir, "art")
     private val prefs = context.getSharedPreferences("artwork", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     @Volatile private var blockedUntil = 0L
@@ -80,6 +85,30 @@ class Artwork(context: Context) {
         return v
     }
 
+    /** What to put into media items: the square version of the picture at [url], served by [ArtProvider]. */
+    fun uri(url: String): Uri = Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(id(url)).build()
+
+    private fun id(url: String) =
+        MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".jpg"
+
+    /** The square picture for an id from [uri], made on first use; null if the id is unknown. Blocking. */
+    @Synchronized
+    fun squareFile(id: String): File? {
+        val url = prefs.all.values.firstOrNull { it is String && it.startsWith("http") && id(it) == id } as String? ?: return null
+        val file = File(dir, id)
+        if (file.exists()) return file
+        val data = client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            r.body!!.bytes()
+        }
+        val square = SquareArt.make(data) ?: throw IOException("not a picture: $url")
+        dir.mkdirs()
+        val part = File(dir, "$id.part")
+        part.outputStream().use { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        if (!part.renameTo(file)) throw IOException("rename failed")
+        return file
+    }
+
     /** Looks the title up on the web (if not cached) and returns the art URL, or null if offline / rate-limited. */
     suspend fun lookup(title: String): String? = mutex.withLock {
         cached(title)?.let { return it }
@@ -90,7 +119,9 @@ class Artwork(context: Context) {
                 val hit = finder.find(title)
                 prefs.edit().putString(key(title), hit ?: (MISS + System.currentTimeMillis())).apply()
                 Log.i(TAG, "art '$title' -> ${hit ?: "fallback"}")
-                hit ?: prefs.getString(FALLBACK_KEY, null)
+                (hit ?: prefs.getString(FALLBACK_KEY, null))?.also { url ->
+                    runCatching { squareFile(id(url)) }.onFailure { Log.w(TAG, "picture not loaded: $url", it) } // so it shows at once
+                }
             } catch (e: RateLimited) {
                 blockedUntil = System.currentTimeMillis() + 10 * 60_000L
                 null
@@ -119,7 +150,8 @@ class Artwork(context: Context) {
 
     companion object {
         private const val TAG = "Artwork"
-        private const val UA = "drsMOBILE/1.5 (personal Android radio archive player)"
+        private const val AUTHORITY = "uk.deprec.drsmobile.art" // as in the manifest
+        private const val UA = "drsMOBILE/1.6 (personal Android radio archive player)"
         private const val MISS = "-miss:"
         private const val MISS_TTL = 30L * 24 * 3600 * 1000
         private const val FALLBACK_KEY = "#fallback"

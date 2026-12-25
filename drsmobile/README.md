@@ -49,11 +49,13 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
   frequent Ö1 names in `ArtNames.kt`); a title that names only a presenter gets the logo. Only the current and the next track are
   looked up. Results are cached: hits forever, misses for 30 days; a rate limit pauses lookups for 10 min. These requests use a
   separate HTTP client, so the Cloudflare token never leaves for third parties. The art shows in Android Auto, the media
-  notification and on the lock screen.
+  notification and on the lock screen. Every picture is cropped to a square (centred on a detected face, otherwise the upper middle;
+  logos with a transparent background are fitted on white), because Android Auto squeezes other shapes in its lists.
 - **Resume after reconnect**: the queue, track and position are saved continuously. A `MediaButtonReceiver` plus
   `onPlaybackResumption` let Android / Android Auto restart playback where it stopped, even after the app process died.
   For the car to resume *by itself* when it connects, enable **Android Auto settings → Start music automatically**.
   Otherwise Android Auto opens its home screen, and the drsMOBILE media card there resumes with one tap.
+- **Version**: shown at the bottom of Settings.
 - **Titles**: the recorder's `_` substitutes are shown as `:`/`'` ("Gauss: Essayist", "L'Enfance", "15:54").
 
 WMA files (~3,500, mostly 2006–2015) are **hidden**: Android can't decode WMA. Folders that only hold WMA don't appear.
@@ -123,6 +125,7 @@ Keep using the same Mac, or updates will need an uninstall first because the key
 | `Downloads.kt` | WorkManager download worker (foreground, Range resume) |
 | `Artwork.kt` | cover-art cache, rate-limit pause, `ArtMatch` relevance check. Raise `VERSION` when the search changes: old results are dropped |
 | `ArtFinder.kt` | the lookup itself: people named in the title → title search (Wikipedia de/en, iTunes) |
+| `ArtProvider.kt` | content provider that serves the pictures as cached 512 px squares |
 | `ArtNames.kt` | names in a title without credits; list of Ö1 presenters |
 | `Settings.kt` | server URL + Cloudflare token (Keystore-encrypted) |
 | `ui/` | Compose UI: Browse, Search, Downloads, Settings, mini/full player |
@@ -135,7 +138,7 @@ fragments, so prefetched audio is playable at once. (Media3 honours the fragment
 The prefetcher stores each file's total length (HEAD request) before its first byte. Without it, a queued track whose start
 was already prefetched played with an unknown duration (bug before v1.3). Cache entries without a length are dropped at start.
 
-Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.5 (Android)`.
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.6 (Android)`.
 Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
 reported as an error, so the index is never replaced by a login page.
 

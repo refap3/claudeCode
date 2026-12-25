@@ -245,7 +245,7 @@ class PlaybackService : MediaLibraryService() {
                 val cur = player.getMediaItemAt(at)
                 if (cur.mediaMetadata.artworkUri != null) return@launch
                 player.replaceMediaItem(at, cur.buildUpon()
-                    .setMediaMetadata(cur.mediaMetadata.buildUpon().setArtworkUri(android.net.Uri.parse(url)).build()).build())
+                    .setMediaMetadata(cur.mediaMetadata.buildUpon().setArtworkUri(app.artwork.uri(url)).build()).build())
             }
         }
     }
@@ -294,7 +294,7 @@ class PlaybackService : MediaLibraryService() {
                     .setAlbumTitle(Paths.parent(t.path).trim('/'))
                     .setIsBrowsable(false).setIsPlayable(true)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-                    .setArtworkUri(app.artwork.cached(t.title)?.let(android.net.Uri::parse))
+                    .setArtworkUri(app.artwork.cached(t.title)?.let(app.artwork::uri))
                     .setExtras(extras)
                     .build()
             ).build()
