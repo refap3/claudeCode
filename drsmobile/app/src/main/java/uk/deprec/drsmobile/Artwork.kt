@@ -6,7 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -45,7 +44,7 @@ object ArtMatch {
 }
 
 /**
- * Cover art for a recording, found on the web by its title: German Wikipedia → English Wikipedia → iTunes.
+ * Cover art for a recording, found on the web by the names in its title or the title itself (see [ArtFinder]).
  * No match → the Ö1 logo. Results are cached (hits forever, misses 30 days). Uses its own HTTP client:
  * the Cloudflare token must never go to third parties.
  */
@@ -57,6 +56,16 @@ class Artwork(context: Context) {
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
         .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", UA).build()) }
         .build()
+
+    private val finder = ArtFinder(::json)
+
+    init {
+        // A better search makes old results obsolete, misses and hits alike. The logo stays.
+        if (prefs.getInt(VERSION_KEY, 1) != VERSION) {
+            val logo = prefs.getString(FALLBACK_KEY, null)
+            prefs.edit().clear().putInt(VERSION_KEY, VERSION).apply { if (logo != null) putString(FALLBACK_KEY, logo) }.apply()
+        }
+    }
 
     private fun key(title: String) = ArtMatch.fold(title).joinToString(" ")
 
@@ -78,11 +87,9 @@ class Artwork(context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 ensureFallback()
-                val q = ArtMatch.query(title)
-                val hit = wiki("de", q) ?: ArtMatch.umlautVariant(q).takeIf { it != q }?.let { wiki("de", it) }
-                    ?: wiki("en", q) ?: itunes(q)
+                val hit = finder.find(title)
                 prefs.edit().putString(key(title), hit ?: (MISS + System.currentTimeMillis())).apply()
-                Log.i(TAG, "art '$q' -> ${hit ?: "fallback"}")
+                Log.i(TAG, "art '$title' -> ${hit ?: "fallback"}")
                 hit ?: prefs.getString(FALLBACK_KEY, null)
             } catch (e: RateLimited) {
                 blockedUntil = System.currentTimeMillis() + 10 * 60_000L
@@ -103,51 +110,20 @@ class Artwork(context: Context) {
         }
     }
 
-    private fun wikiUrl(lang: String) = "https://$lang.wikipedia.org/w/api.php".toHttpUrl().newBuilder()
-        .addQueryParameter("action", "query").addQueryParameter("format", "json")
-        .addQueryParameter("prop", "pageimages").addQueryParameter("piprop", "thumbnail")
-        .addQueryParameter("pithumbsize", "600").addQueryParameter("redirects", "1")
-
-    private fun wiki(lang: String, q: String): String? {
-        val url = wikiUrl(lang).addQueryParameter("generator", "search")
-            .addQueryParameter("gsrsearch", q).addQueryParameter("gsrlimit", "10").build().toString()
-        val pages = json(url).optJSONObject("query")?.optJSONObject("pages") ?: return null
-        return pages.keys().asSequence().map { pages.getJSONObject(it) }
-            .sortedBy { it.optInt("index", 99) }
-            .firstOrNull { it.has("thumbnail") && ArtMatch.matches(q, it.optString("title")) }
-            ?.getJSONObject("thumbnail")?.optString("source")
-    }
-
-    private fun itunes(q: String): String? {
-        val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
-            .addQueryParameter("term", q).addQueryParameter("media", "music").addQueryParameter("limit", "10")
-            .build().toString()
-        val results = json(url).optJSONArray("results") ?: return null
-        for (i in 0 until results.length()) {
-            val r = results.getJSONObject(i)
-            val text = listOf("artistName", "collectionName", "trackName").joinToString(" ") { r.optString(it) }
-            if (ArtMatch.matches(q, text)) return r.optString("artworkUrl100").replace("100x100bb", "600x600bb").ifEmpty { null }
-        }
-        return null
-    }
-
-    /** Ö1 logo from the "Österreich 1" Wikipedia article, fetched once. */
+    /** Ö1 logo, fetched once. */
     private fun ensureFallback() {
-        if (prefs.getString(FALLBACK_KEY, null) != null) return
-        val url = wikiUrl("de").addQueryParameter("titles", "Österreich 1").build().toString()
-        val pages = json(url).optJSONObject("query")?.optJSONObject("pages") ?: return
-        val src = pages.keys().asSequence().map { pages.getJSONObject(it) }
-            .firstNotNullOfOrNull { it.optJSONObject("thumbnail")?.optString("source") } ?: return
-        prefs.edit().putString(FALLBACK_KEY, src).apply()
+        if (prefs.getString(FALLBACK_KEY, null) == null) finder.logo()?.let { prefs.edit().putString(FALLBACK_KEY, it).apply() }
     }
 
     private class RateLimited : IOException("429")
 
     companion object {
         private const val TAG = "Artwork"
-        private const val UA = "drsMOBILE/1.3 (personal Android radio archive player)"
+        private const val UA = "drsMOBILE/1.4 (personal Android radio archive player)"
         private const val MISS = "-miss:"
         private const val MISS_TTL = 30L * 24 * 3600 * 1000
         private const val FALLBACK_KEY = "#fallback"
+        private const val VERSION_KEY = "#version"
+        private const val VERSION = 2 // raise when ArtFinder changes what it finds
     }
 }

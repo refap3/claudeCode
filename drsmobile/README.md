@@ -28,18 +28,26 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
   - the stream goes through a 2 GB disk cache (LRU)
   - a prefetcher downloads the whole current track from the playback position on, then the start of the next track
   - network errors are retried forever with back-off, so a dead spot shows *Buffering* and then playback continues
+  - a file the server answers with 404 is skipped; the queue goes on with the next track
 - **Download**: a full local copy (*Download* in the selection bar, or *Download whole track* in the player). It plays offline
   and is **deleted automatically once played to the end**. Unplayed downloads older than 30 days are also removed.
   Downloads resume after a connection drop (HTTP Range).
 - **Android Auto**: the same Continue listening / Years / CLONE / Special tree, a partly/fully played marker, and voice search
   ("play *Nachtmusik* on drsMOBILE"). If you pick a single track in the car, the rest of its folder is queued too, so next/previous work.
 
-- **Cover art**: each recording gets an image found on the web by its title. Sources in order: German Wikipedia
-  (also tried with ae/oe/ue turned back into umlauts), English Wikipedia, then iTunes. A hit counts only if at least two
-  significant title words appear in the page or album title, which filters out junk matches. No match → the Ö1 logo.
-  Only the current and the next track are looked up. Results are cached: hits forever, misses for 30 days; a rate limit
-  pauses lookups for 10 min. These requests use a separate HTTP client, so the Cloudflare token never leaves for third
-  parties. The art shows in Android Auto, the media notification and on the lock screen.
+- **Cover art**: each recording gets an image found on the web.
+  1. *Names in the title*: capitalised word groups are looked up together on German Wikipedia (also with umlauts and ß restored,
+     "Koehlmeier" → "Köhlmeier"). Only articles about a person count. If there is no picture there, the English article is tried.
+     Single words ("Kafka") count only for people with at least 100 page views a day, so ordinary words don't match.
+  2. *Title search*: German Wikipedia, English Wikipedia, then iTunes. A hit counts only if at least two significant title
+     words appear in the page or album title.
+  3. Otherwise the Ö1 logo.
+
+  Presenters, directors and translators are ignored ("Gestaltung: …", "On stage mit …", "A spricht mit B" → B, plus a list of
+  frequent Ö1 names in `ArtNames.kt`); a title that names only a presenter gets the logo. Only the current and the next track are
+  looked up. Results are cached: hits forever, misses for 30 days; a rate limit pauses lookups for 10 min. These requests use a
+  separate HTTP client, so the Cloudflare token never leaves for third parties. The art shows in Android Auto, the media
+  notification and on the lock screen.
 - **Resume after reconnect**: the queue, track and position are saved continuously. A `MediaButtonReceiver` plus
   `onPlaybackResumption` let Android / Android Auto restart playback where it stopped, even after the app process died.
   For the car to resume *by itself* when it connects, enable **Android Auto settings → Start music automatically**.
@@ -91,7 +99,10 @@ sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;an
 ```sh
 ./build            # release APK -> app/build/outputs/apk/release/app-release.apk (~2.3 MB)
 ./build install    # build + adb install -r on the connected phone
-./build test       # unit tests (listing parser, path encoding, tree, search scopes, buffered range)
+./build test       # unit tests (listing parser, path encoding, tree, search scopes, buffered range, names in titles)
+
+# real cover-art lookups for titles in a file (one per line) -> titles.txt.out: requests, picture URL, title
+ART_TITLES=$PWD/titles.txt ./gradlew cleanTestDebugUnitTest testDebugUnitTest --tests '*ArtNamesTest.live'
 ```
 
 The release build is minified and signed with the local debug key, which is fine for personal sideloading.
@@ -108,7 +119,9 @@ Keep using the same Mac, or updates will need an uninstall first because the key
 | `Prefetcher.kt` | `CacheWriter` that fills the disk cache ahead of playback |
 | `Buffered.kt` | end of the gap-free buffered range, level for the Android Auto indicator |
 | `Downloads.kt` | WorkManager download worker (foreground, Range resume) |
-| `Artwork.kt` | cover-art lookup (Wikipedia de/en → iTunes → Ö1 logo) + `ArtMatch` relevance check |
+| `Artwork.kt` | cover-art cache, rate-limit pause, `ArtMatch` relevance check. Raise `VERSION` when the search changes: old results are dropped |
+| `ArtFinder.kt` | the lookup itself: people named in the title → title search (Wikipedia de/en, iTunes) |
+| `ArtNames.kt` | names in a title without credits; list of Ö1 presenters |
 | `Settings.kt` | server URL + Cloudflare token (Keystore-encrypted) |
 | `ui/` | Compose UI: Browse, Search, Downloads, Settings, mini/full player |
 
@@ -120,12 +133,14 @@ fragments, so prefetched audio is playable at once. (Media3 honours the fragment
 The prefetcher stores each file's total length (HEAD request) before its first byte. Without it, a queued track whose start
 was already prefetched played with an unknown duration (bug before v1.3). Cache entries without a length are dropped at start.
 
-Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.3 (Android)`.
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.4 (Android)`.
 Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
 reported as an error, so the index is never replaced by a login page.
 
 ## Known server-side limits
 
+- **FLAC can't be played**: IIS has no MIME type for `.flac` and returns 404. The archive has one such file (`/1601/01/36 - Der Winter…flac`).
+  Fix on the server: `<staticContent><mimeMap fileExtension=".flac" mimeType="audio/flac" /></staticContent>` in `web.config`.
 - **CLONE lives on the NAS, the year folders on the server's DAS.** CLONE reads are much slower and sometimes stall: the headers
   arrive in 0.1 s, then the body trickles (e.g. `22-1930-Hector Berlioz…mp3` gives less than 1 MB in 2 min at offset 180 MB),
   while year-folder files run at 7–11 MB/s. The app copes (buffering + endless retry), but on CLONE tracks the prefetch

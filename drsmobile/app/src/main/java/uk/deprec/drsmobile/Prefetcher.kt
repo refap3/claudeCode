@@ -88,6 +88,7 @@ class Prefetcher(private val app: DrsApp, private val scope: CoroutineScope) {
                 return
             } catch (e: IOException) {
                 if (!currentCoroutineContext().isActive) return
+                if (e.isGone || e is GoneException) { Log.w(TAG, "prefetch $path: not on the server"); return }
                 failures++
                 Log.d(TAG, "prefetch $path retry $failures: ${e.message}")
                 delay(minOf(2_000L * failures, 15_000L))
@@ -103,11 +104,14 @@ class Prefetcher(private val app: DrsApp, private val scope: CoroutineScope) {
         if (ContentMetadata.getContentLength(app.cache.getContentMetadata(path)) > 0) return
         val request = Request.Builder().url(app.http.url(path)).head().header("Accept-Encoding", "identity").build()
         val length = client.newCall(request).execute().use { r ->
+            if (r.code in GONE) throw GoneException()
             if (!r.isSuccessful) throw IOException("HEAD ${r.code}")
             r.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("HEAD without length")
         }
         app.cache.applyContentMetadataMutations(path, ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) })
     }
+
+    private class GoneException : IOException("not on the server")
 
     companion object {
         private const val TAG = "Prefetcher"

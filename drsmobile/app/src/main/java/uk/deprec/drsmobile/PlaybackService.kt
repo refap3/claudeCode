@@ -35,6 +35,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -61,6 +62,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastPos = 0L
     private var lastDur = 0L
     private var bufferLevel = -1
+    private var retry: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -210,9 +212,17 @@ class PlaybackService : MediaLibraryService() {
             val item = player.currentMediaItem ?: return
             val path = Ids.trackPath(item.mediaId) ?: return
             val pos = player.currentPosition
+            retry?.cancel()
+            // The server doesn't have (or won't serve) this file: retrying is pointless, go on with the queue.
+            if (error.isGone) {
+                if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare() }
+                return
+            }
             // A deleted download, or a network failure the retry policy gave up on: rebuild the item and carry on.
-            scope.launch {
+            retry = scope.launch {
                 delay(if (error.cause is FileNotFoundException) 0 else 3_000)
+                // Something else was picked meanwhile (or this item already restarted): hands off the queue.
+                if (player.playerError == null || player.currentMediaItemIndex != idx || player.currentMediaItem?.mediaId != item.mediaId) return@launch
                 player.replaceMediaItem(idx, playable(path) ?: return@launch)
                 player.seekTo(idx, pos)
                 player.prepare()
@@ -426,6 +436,12 @@ class PlaybackService : MediaLibraryService() {
         )
     }
 }
+
+/** HTTP 404/410 anywhere in the cause chain: the file is not there, as opposed to a network or login problem. */
+@get:UnstableApi
+val Throwable.isGone: Boolean
+    get() = generateSequence(this) { it.cause }.any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in GONE }
+val GONE = setOf(404, 410)
 
 /** Retry network failures forever (with back-off) so a tunnel or dead spot just means "buffering", never an error. */
 @UnstableApi
