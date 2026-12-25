@@ -13,6 +13,11 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
 - **Select & play**: tapping a track plays its list from that track on. Long-press starts multi-select; the selection bar has
   *Play* (replaces the queue), *Add to queue*, *Download*, *Select all*.
 - **Player**: play/pause, next/previous, −15 s / +30 s, seek bar, queue (tap to jump, × to remove). Media notification + lock screen.
+- **Buffer indicator**: shows how far playback can go on without the network (RAM buffer + disk cache; a downloaded track counts as 100 %).
+  - Phone: the seek bar and the mini player have three shades (played, buffered, not loaded), plus "buffered 34:10 ahead" or
+    "fully buffered" in the player.
+  - Android Auto and the media notification: Android Auto offers apps no buffer bar, so a round button fills up in eighths.
+    A full disc means the track is buffered to its end. Tapping it restarts the prefetch if it isn't running.
 - **Search**: case-insensitive partial name match on a cached index, in two separate scopes:
   - **Years**: the 2006–2026 folders
   - **CLONE + Special**: CLONE, Ilias, special, 1601
@@ -86,7 +91,7 @@ sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;an
 ```sh
 ./build            # release APK -> app/build/outputs/apk/release/app-release.apk (~2.3 MB)
 ./build install    # build + adb install -r on the connected phone
-./build test       # unit tests (listing parser, path encoding, tree, search scopes)
+./build test       # unit tests (listing parser, path encoding, tree, search scopes, buffered range)
 ```
 
 The release build is minified and signed with the local debug key, which is fine for personal sideloading.
@@ -101,6 +106,7 @@ Keep using the same Mac, or updates will need an uninstall first because the key
 | `Tree.kt` | browse tree + search over an index snapshot; shared by the phone UI and Android Auto |
 | `PlaybackService.kt` | Media3 `MediaLibraryService`: ExoPlayer, cache, patient retry policy, resume positions, auto-delete, Android Auto browse/search |
 | `Prefetcher.kt` | `CacheWriter` that fills the disk cache ahead of playback |
+| `Buffered.kt` | end of the gap-free buffered range, level for the Android Auto indicator |
 | `Downloads.kt` | WorkManager download worker (foreground, Range resume) |
 | `Artwork.kt` | cover-art lookup (Wikipedia de/en → iTunes → Ö1 logo) + `ArtMatch` relevance check |
 | `Settings.kt` | server URL + Cloudflare token (Keystore-encrypted) |
@@ -108,9 +114,13 @@ Keep using the same Mac, or updates will need an uninstall first because the key
 
 All HTTP is forced to HTTP/1.1. Over HTTP/2 the player's paused stream holds the shared connection window, which starved
 the prefetcher to about 150 KB/s. The player reads the cache read-only; the prefetcher is the only writer and commits 2 MB
-fragments, so prefetched audio is playable at once.
+fragments, so prefetched audio is playable at once. (Media3 honours the fragment size only with
+`DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION`; before v1.3 it was missing, and nothing was readable until the whole file was done.)
 
-Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.0 (Android)`.
+The prefetcher stores each file's total length (HEAD request) before its first byte. Without it, a queued track whose start
+was already prefetched played with an unknown duration (bug before v1.3). Cache entries without a length are dropped at start.
+
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.3 (Android)`.
 Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
 reported as an error, so the index is never replaced by a login page.
 

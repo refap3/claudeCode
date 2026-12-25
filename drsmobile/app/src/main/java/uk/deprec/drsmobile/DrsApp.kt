@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSink
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +25,10 @@ class DrsApp : Application() {
 
     /** Streaming cache: the prefetcher fills it ahead of playback so dead spots don't stop audio. */
     val cache: SimpleCache by lazy {
-        SimpleCache(File(cacheDir, "media"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(this))
+        SimpleCache(File(cacheDir, "media"), LeastRecentlyUsedCacheEvictor(CACHE_BYTES), StandaloneDatabaseProvider(this)).also { c ->
+            // Entries without a stored total length (written before v1.3) would play with an unknown duration: refetch them.
+            c.keys.toList().filter { ContentMetadata.getContentLength(c.getContentMetadata(it)) <= 0 }.forEach(c::removeResource)
+        }
     }
 
     /** Writes in committed 2 MB fragments, so prefetched data is readable while the rest still downloads. */

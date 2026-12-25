@@ -1,6 +1,7 @@
 package uk.deprec.drsmobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,6 +71,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -385,7 +388,7 @@ fun SettingsScreen(app: DrsApp, modifier: Modifier) {
 fun MiniPlayer(ui: PlayerUi, player: PlayerConnection, onOpen: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
         Column {
-            if (ui.durationMs > 0) LinearProgressIndicator(progress = { (ui.positionMs.toFloat() / ui.durationMs).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(2.dp))
+            if (ui.durationMs > 0) BufferBar(ui.fraction(ui.positionMs), ui.fraction(ui.bufferedMs), Modifier.fillMaxWidth().height(3.dp))
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(ui.title.ifEmpty { "–" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
@@ -402,6 +405,22 @@ fun MiniPlayer(ui: PlayerUi, player: PlayerConnection, onOpen: () -> Unit) {
     }
 }
 
+private fun PlayerUi.fraction(ms: Long) = if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+/** Progress bar with three shades: played, buffered, not loaded yet. */
+@Composable
+private fun BufferBar(played: Float, buffered: Float, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+    Canvas(modifier) {
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(base, cornerRadius = r)
+        drawRoundRect(color.copy(alpha = 0.45f), size = Size(size.width * maxOf(buffered, played), size.height), cornerRadius = r)
+        drawRoundRect(color, size = Size(size.width * played, size.height), cornerRadius = r)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
 fun FullPlayer(app: DrsApp, player: PlayerConnection, ui: PlayerUi, onClose: () -> Unit) {
@@ -425,12 +444,13 @@ fun FullPlayer(app: DrsApp, player: PlayerConnection, ui: PlayerUi, onClose: () 
                 onValueChange = { drag = it },
                 onValueChangeFinished = { drag?.let { player.seekTo((it * dur).toLong()) }; drag = null },
                 enabled = ui.durationMs > 0,
+                track = { BufferBar(it.value, ui.fraction(ui.bufferedMs), Modifier.fillMaxWidth().height(8.dp)) },
             )
             Row(Modifier.fillMaxWidth()) {
                 Text(fmt(drag?.let { (it * dur).toLong() } ?: ui.positionMs), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.weight(1f))
                 if (ui.buffering) Text("Buffering…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                else if (ui.durationMs > 0) Text("buffered ${fmt((ui.bufferedMs - ui.positionMs).coerceAtLeast(0))} ahead", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (ui.durationMs > 0) Text(if (ui.bufferedMs >= ui.durationMs) "fully buffered" else "buffered ${fmt((ui.bufferedMs - ui.positionMs).coerceAtLeast(0))} ahead", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
                 Text(fmt(ui.durationMs), style = MaterialTheme.typography.bodySmall)
             }

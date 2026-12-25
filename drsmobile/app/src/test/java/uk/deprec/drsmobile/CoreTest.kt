@@ -16,6 +16,19 @@ class CoreTest {
         assertEquals("/2007/09/15-Lieder & Gedichte.wma", e[2].path)
     }
 
+    @Test fun bufferedRange() {
+        // 1000 s, 1000 bytes: 1 byte = 1 s. Disk holds bytes 100 until 600.
+        val disk = { from: Long -> if (from in 100 until 600) 600 - from else -1L }
+        assertEquals(600_000, Buffered.endMs(200_000, 1_000_000, 210_000, 1000, disk))
+        assertEquals(600_000, Buffered.endMs(50_000, 1_000_000, 150_000, 1000, disk))  // RAM bridges to the disk range
+        assertEquals(80_000, Buffered.endMs(50_000, 1_000_000, 80_000, 1000, disk))    // gap before the disk range
+        assertEquals(700_000, Buffered.endMs(200_000, 1_000_000, 700_000, 1000, disk)) // RAM ahead of the disk
+        assertEquals(1_000_000, Buffered.endMs(200_000, 1_000_000, 0, 1000) { 1000 - it })
+        assertEquals(30_000, Buffered.endMs(0, 0, 30_000, 1000, disk))                 // duration unknown
+        assertEquals(listOf(0, 0, 4, 7, 8), listOf(0L, 100_000, 500_000, 998_000, 1_000_000).map { Buffered.level(it, 1_000_000) })
+        assertEquals(0, Buffered.level(5_000, 0))
+    }
+
     @Test fun encodesPaths() {
         assertEquals("/2007/09/15-Lieder%20%26%20Gedichte.wma", Paths.encode("/2007/09/15-Lieder & Gedichte.wma"))
         assertEquals("/2006/12/03-Gr%C3%BCnbein%201%2B1.wma", Paths.encode("/2006/12/03-Grünbein 1+1.wma"))

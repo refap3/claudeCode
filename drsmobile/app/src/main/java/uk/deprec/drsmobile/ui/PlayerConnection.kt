@@ -1,7 +1,6 @@
 package uk.deprec.drsmobile.ui
 
 import android.content.ComponentName
-import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -18,8 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import uk.deprec.drsmobile.DrsApp
 import uk.deprec.drsmobile.Ids
 import uk.deprec.drsmobile.PlaybackService
+import uk.deprec.drsmobile.bufferedTo
 
 data class QueueEntry(val path: String, val title: String, val subtitle: String)
 
@@ -32,6 +33,7 @@ data class PlayerUi(
     val buffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    /** End of the gap-free buffered range (RAM + disk cache), or the full duration for a downloaded track. */
     val bufferedMs: Long = 0,
     val hasPrev: Boolean = false,
     val hasNext: Boolean = false,
@@ -42,15 +44,15 @@ data class PlayerUi(
 
 /** Thin wrapper around a MediaController bound to [PlaybackService]. */
 @UnstableApi
-class PlayerConnection(context: Context) {
+class PlayerConnection(private val app: DrsApp) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var controller: MediaController? = null
     private val _ui = MutableStateFlow(PlayerUi())
     val ui: StateFlow<PlayerUi> = _ui
 
     init {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val future = MediaController.Builder(app, token).buildAsync()
         future.addListener({
             val c = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = c
@@ -60,23 +62,31 @@ class PlayerConnection(context: Context) {
             refresh()
         }, MoreExecutors.directExecutor())
         scope.launch {
-            while (isActive) { delay(500); if (controller?.isPlaying == true || _ui.value.buffering) refresh() }
+            while (isActive) {
+                val u = _ui.value
+                val active = u.isPlaying || u.buffering
+                delay(if (active) 500 else 2_000)
+                // While paused the prefetcher keeps loading: follow it until the track is complete.
+                if (active || (u.currentPath != null && u.bufferedMs < u.durationMs)) refresh()
+            }
         }
     }
 
     private fun refresh() {
         val c = controller ?: return
         val md = c.mediaMetadata
+        val path = c.currentMediaItem?.mediaId?.let(Ids::trackPath)
+        val dur = c.duration.takeIf { it != C.TIME_UNSET } ?: 0
         _ui.value = PlayerUi(
             connected = true,
             title = md.title?.toString().orEmpty(),
             subtitle = md.subtitle?.toString() ?: md.artist?.toString().orEmpty(),
-            currentPath = c.currentMediaItem?.mediaId?.let(Ids::trackPath),
+            currentPath = path,
             isPlaying = c.isPlaying,
             buffering = c.playbackState == Player.STATE_BUFFERING,
             positionMs = c.currentPosition,
-            durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0,
-            bufferedMs = c.bufferedPosition,
+            durationMs = dur,
+            bufferedMs = if (path == null) 0 else app.bufferedTo(path, c.currentPosition, dur, c.bufferedPosition),
             hasPrev = c.hasPreviousMediaItem(),
             hasNext = c.hasNextMediaItem(),
             queue = (0 until c.mediaItemCount).map { i ->

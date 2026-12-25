@@ -1,0 +1,6 @@
+<!-- Buffer indicator, 1 of 8 segments filled -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:pathData="M12,2.5a9.5,9.5 0,1 1,0 19a9.5,9.5 0,1 1,0 -19z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,12L12,5A7,7 0,0 1,16.950 7.050z" />
+</vector>

@@ -22,10 +22,14 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.common.ParserException
+import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -56,6 +60,7 @@ class PlaybackService : MediaLibraryService() {
     private var lastPath: String? = null
     private var lastPos = 0L
     private var lastDur = 0L
+    private var bufferLevel = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -100,6 +105,7 @@ class PlaybackService : MediaLibraryService() {
             while (isActive) {
                 delay(2_000)
                 trackProgress(persist = true)
+                showBuffer()
             }
         }
         // Positions are saved every 2 s; tell Android Auto only when the "Continue listening" list itself changes.
@@ -134,6 +140,25 @@ class PlaybackService : MediaLibraryService() {
         lastPos = player.currentPosition
         lastDur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0
         if (persist && player.isPlaying) app.positions.save(path, lastPos, lastDur)
+    }
+
+    /** Android Auto has no buffer bar, so show the level as a custom action icon that fills up (also in the media notification). */
+    private fun showBuffer() {
+        val path = player.currentMediaItem?.mediaId?.let(Ids::trackPath)
+        val dur = player.duration
+        val level = if (path == null || dur == C.TIME_UNSET) 0
+        else Buffered.level(app.bufferedTo(path, player.currentPosition, dur, player.bufferedPosition), dur)
+        if (level == bufferLevel) return
+        bufferLevel = level
+        session.setCustomLayout(
+            listOf(
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(BUFFER_ICONS[level])
+                    .setDisplayName(if (level == Buffered.LEVELS) "Fully buffered" else "Buffered ${level * 100 / Buffered.LEVELS} %")
+                    .setSessionCommand(BUFFER_COMMAND)
+                    .build()
+            )
+        )
     }
 
     private fun finished(path: String) {
@@ -284,6 +309,21 @@ class PlaybackService : MediaLibraryService() {
     private fun searchAll(tree: Tree, q: String) = tree.search(q, years = false) + tree.search(q, years = true)
 
     private val callback = object : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(BUFFER_COMMAND).build()
+                ).build()
+
+        /** Tapping the buffer indicator restarts the prefetch if it isn't running. */
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand != BUFFER_COMMAND) return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            prefetcher.update(player)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
         override fun onGetLibraryRoot(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
@@ -377,7 +417,14 @@ class PlaybackService : MediaLibraryService() {
         return ImmutableList.copyOf(all.subList(from.toInt(), to))
     }
 
-    companion object { private const val TAG = "PlaybackService" }
+    companion object {
+        private const val TAG = "PlaybackService"
+        private val BUFFER_COMMAND = SessionCommand("uk.deprec.drsmobile.BUFFER", Bundle.EMPTY)
+        private val BUFFER_ICONS = intArrayOf(
+            R.drawable.ic_buffer_0, R.drawable.ic_buffer_1, R.drawable.ic_buffer_2, R.drawable.ic_buffer_3, R.drawable.ic_buffer_4,
+            R.drawable.ic_buffer_5, R.drawable.ic_buffer_6, R.drawable.ic_buffer_7, R.drawable.ic_buffer_8,
+        )
+    }
 }
 
 /** Retry network failures forever (with back-off) so a tunnel or dead spot just means "buffering", never an error. */

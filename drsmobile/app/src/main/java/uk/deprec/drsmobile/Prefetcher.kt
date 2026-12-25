@@ -7,6 +7,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Downloads the whole current track into the disk cache, starting at the playback position,
@@ -64,7 +68,9 @@ class Prefetcher(private val app: DrsApp, private val scope: CoroutineScope) {
                 .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(client))
                 .setCacheWriteDataSinkFactory(app.cacheSink)
                 .createDataSource()
-            val spec = DataSpec.Builder().setUri(app.http.url(path)).setKey(path).setPosition(position).setLength(length).build()
+            val spec = DataSpec.Builder().setUri(app.http.url(path)).setKey(path).setPosition(position).setLength(length)
+                // Without this flag the sink ignores its fragment size and nothing is readable until the whole file is done.
+                .setFlags(DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build()
             var lastLog = 0L
             val t0 = System.currentTimeMillis()
             val writer = CacheWriter(ds, spec, null) { len, cached, _ ->
@@ -74,7 +80,7 @@ class Prefetcher(private val app: DrsApp, private val scope: CoroutineScope) {
             try {
                 suspendCancellableCoroutine { cont ->
                     thread(name = "prefetch", isDaemon = true) {
-                        try { writer.cache(); cont.resume(Unit) } catch (e: Throwable) { cont.resumeWithException(e) }
+                        try { storeLength(client, path); writer.cache(); cont.resume(Unit) } catch (e: Throwable) { cont.resumeWithException(e) }
                     }
                     cont.invokeOnCancellation { writer.cancel(); calls.cancelAll() }
                 }
@@ -87,6 +93,20 @@ class Prefetcher(private val app: DrsApp, private val scope: CoroutineScope) {
                 delay(minOf(2_000L * failures, 15_000L))
             }
         }
+    }
+
+    /**
+     * Store the file's total length before any of its bytes. A bounded prefetch (the start of the next track) doesn't
+     * record it, and the player, starting from the cache, would then show no duration and could not seek.
+     */
+    private fun storeLength(client: OkHttpClient, path: String) {
+        if (ContentMetadata.getContentLength(app.cache.getContentMetadata(path)) > 0) return
+        val request = Request.Builder().url(app.http.url(path)).head().header("Accept-Encoding", "identity").build()
+        val length = client.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HEAD ${r.code}")
+            r.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: throw IOException("HEAD without length")
+        }
+        app.cache.applyContentMetadataMutations(path, ContentMetadataMutations().also { ContentMetadataMutations.setContentLength(it, length) })
     }
 
     companion object {

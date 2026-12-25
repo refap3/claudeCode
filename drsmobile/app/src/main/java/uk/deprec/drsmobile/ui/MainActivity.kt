@@ -42,11 +42,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        player = PlayerConnection(this)
+        val app = application as DrsApp
+        player = PlayerConnection(app)
         if (Build.VERSION.SDK_INT >= 33) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val app = application as DrsApp
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF48FB1), secondary = Color(0xFFCE93D8))) {
                 App(app, player)
