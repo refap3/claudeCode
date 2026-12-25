@@ -3,6 +3,8 @@
 Android app (phone + Android Auto) for playing a private radio recordings archive
 (IIS directory listing behind Cloudflare Access). The server address is not in this repo; it is entered in the app.
 
+Version history: [CHANGELOG.md](CHANGELOG.md)
+
 ## Features
 
 - **Continue listening**: first entry in the browse list, on the phone and in Android Auto. Holds the last 20 recordings that
@@ -108,6 +110,9 @@ sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;an
 # real cover-art lookups for titles in a file (one per line) -> titles.txt.out: requests, picture URL, title
 ART_TITLES=$PWD/titles.txt ./gradlew cleanTestDebugUnitTest testDebugUnitTest --tests '*ArtNamesTest.live'
 ```
+
+For a new version, raise `versionCode` and `versionName` in `app/build.gradle.kts` and add an entry to `CHANGELOG.md`;
+`./build` stops if the entry is missing.
 
 The release build is minified and signed with the local debug key, which is fine for personal sideloading.
 Keep using the same Mac, or updates will need an uninstall first because the key changes.
