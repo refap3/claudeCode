@@ -119,7 +119,7 @@ class Artwork(context: Context) {
 
     companion object {
         private const val TAG = "Artwork"
-        private const val UA = "drsMOBILE/1.4 (personal Android radio archive player)"
+        private const val UA = "drsMOBILE/1.5 (personal Android radio archive player)"
         private const val MISS = "-miss:"
         private const val MISS_TTL = 30L * 24 * 3600 * 1000
         private const val FALLBACK_KEY = "#fallback"

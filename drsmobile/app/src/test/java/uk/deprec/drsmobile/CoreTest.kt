@@ -85,6 +85,15 @@ class CoreTest {
         assertEquals(listOf("today", "yesterday", "old"), Progress.unfinished(all))
     }
 
+    @Test fun removedFromContinueListening() {
+        val removed = Progress(60_000, 3_600_000, false, 1_000, hidden = true)
+        assertEquals(removed, Progress.parse(removed.toString()))
+        assertEquals(emptyList<String>(), Progress.unfinished(mapOf("a" to removed)))
+        assertEquals(60_000, removed.resumeMs)
+        assertEquals(removed, removed.moved(62_000, 3_600_000, 9))                                      // paused or skipped away: stays removed
+        assertEquals(Progress(66_000, 3_600_000, false, 9), removed.moved(66_000, 3_600_000, 9))        // played on: back in the list
+    }
+
     @Test fun searchScopes() {
         assertEquals(listOf("/2026/12/08-Amy Winehouse .mp3"), tree.search("WINEHOUSE", years = true).map { it.path })
         assertEquals(listOf("/CLONE/2026/12/08-1710-Amy Winehouse .mp3"), tree.search("amy wine", years = false).map { it.path })

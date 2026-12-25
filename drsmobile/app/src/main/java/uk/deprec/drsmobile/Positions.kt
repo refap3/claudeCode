@@ -3,25 +3,34 @@ package uk.deprec.drsmobile
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
-/** [playedAt]: wall-clock ms of the last save; 0 for entries written before v1.2. */
-data class Progress(val positionMs: Long, val durationMs: Long, val finished: Boolean, val playedAt: Long = 0) {
+/**
+ * [playedAt]: wall-clock ms of the last save; 0 for entries written before v1.2.
+ * [hidden]: removed from "Continue listening" by the user; the position itself is kept.
+ */
+data class Progress(val positionMs: Long, val durationMs: Long, val finished: Boolean, val playedAt: Long = 0, val hidden: Boolean = false) {
     val fraction get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
     /** Where to continue, or 0 if finished / within the last 10 s. */
     val resumeMs get() = if (finished || (durationMs > 0 && positionMs > durationMs - 10_000)) 0 else positionMs
 
-    override fun toString() = "$positionMs,$durationMs,${if (finished) 1 else 0},$playedAt"
+    /** The entry after saving a new position. A removed one stays removed until it is really played on (not just paused or skipped). */
+    fun moved(positionMs: Long, durationMs: Long, now: Long): Progress =
+        if (hidden && !finished && abs(positionMs - this.positionMs) < 5_000) this
+        else Progress(positionMs, durationMs, false, now)
+
+    override fun toString() = "$positionMs,$durationMs,${if (finished) 1 else 0},$playedAt,${if (hidden) 1 else 0}"
 
     companion object {
         fun parse(v: String): Progress {
             val p = v.split(',')
-            return Progress(p[0].toLong(), p.getOrNull(1)?.toLong() ?: 0, p.getOrNull(2) == "1", p.getOrNull(3)?.toLong() ?: 0)
+            return Progress(p[0].toLong(), p.getOrNull(1)?.toLong() ?: 0, p.getOrNull(2) == "1", p.getOrNull(3)?.toLong() ?: 0, p.getOrNull(4) == "1")
         }
 
         /** Started but unfinished paths, last played first. Under 30 s counts as just sampling. */
         fun unfinished(all: Map<String, Progress>): List<String> =
-            all.filterValues { it.resumeMs >= 30_000 }.entries.sortedByDescending { it.value.playedAt }.map { it.key }
+            all.filterValues { !it.hidden && it.resumeMs >= 30_000 }.entries.sortedByDescending { it.value.playedAt }.map { it.key }
     }
 }
 
@@ -39,7 +48,9 @@ class Positions(context: Context) {
 
     fun save(path: String, positionMs: Long, durationMs: Long) {
         if (positionMs < 5_000) return // ignore accidental starts
-        prefs.edit().putString(path, Progress(positionMs, durationMs.coerceAtLeast(0), false, System.currentTimeMillis()).toString()).apply()
+        val dur = durationMs.coerceAtLeast(0)
+        val now = System.currentTimeMillis()
+        prefs.edit().putString(path, (get(path)?.moved(positionMs, dur, now) ?: Progress(positionMs, dur, false, now)).toString()).apply()
         _version.value++
     }
 
@@ -50,6 +61,12 @@ class Positions(context: Context) {
     }
 
     fun clear(path: String) { prefs.edit().remove(path).apply(); _version.value++ }
+
+    /** Take tracks off the "Continue listening" list; they come back when played again, at the saved position. */
+    fun hide(paths: List<String>) {
+        prefs.edit().apply { for (p in paths) get(p)?.let { putString(p, it.copy(hidden = true).toString()) } }.apply()
+        _version.value++
+    }
 
     fun unfinished(): List<String> =
         Progress.unfinished(prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to Progress.parse(it) } }.toMap())

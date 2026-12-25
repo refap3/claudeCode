@@ -9,6 +9,8 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
   were started but not finished, last played first; tapping one continues at the saved position. Under 30 s played counts as
   sampling and is not listed; finished recordings drop out. On the phone the rest of this list is queued after the pick, in
   the car the rest of the recording's own folder.
+  To tidy up (phone only): long-press entries and tap *Remove from list*, or use the *Remove all* button at the top. The saved
+  positions are kept; a removed recording comes back when you play it again.
 - **Browse**: Years (2006–2026 → month → tracks), CLONE (year → month → day → tracks), Special (Ilias, special, 1601). Newest first.
 - **Select & play**: tapping a track plays its list from that track on. Long-press starts multi-select; the selection bar has
   *Play* (replaces the queue), *Add to queue*, *Download*, *Select all*.
@@ -133,7 +135,7 @@ fragments, so prefetched audio is playable at once. (Media3 honours the fragment
 The prefetcher stores each file's total length (HEAD request) before its first byte. Without it, a queued track whose start
 was already prefetched played with an unknown duration (bug before v1.3). Cache entries without a length are dropped at start.
 
-Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.4 (Android)`.
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.5 (Android)`.
 Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
 reported as an error, so the index is never replaced by a login page.
 

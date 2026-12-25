@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ChevronRight
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +108,7 @@ fun NodeList(
     onFolder: (Node.Folder) -> Unit,
     modifier: Modifier = Modifier,
     empty: String = "Nothing here",
+    onRemove: ((List<String>) -> Unit)? = null,
 ) {
     val posVersion by app.positions.version.collectAsStateWithLifecycle()
     val dlVersion by app.downloads.version.collectAsStateWithLifecycle()
@@ -121,6 +125,7 @@ fun NodeList(
                     IconButton(onClick = { selected.clear(); selected.addAll(tracks.map { it.path }) }) { Icon(Icons.Filled.SelectAll, "Select all") }
                     IconButton(onClick = { app.downloads.enqueue(selected.toList()); selected.clear() }) { Icon(Icons.Filled.Download, "Download") }
                     IconButton(onClick = { player.enqueue(ordered(tracks, selected)); selected.clear() }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to queue") }
+                    if (onRemove != null) IconButton(onClick = { onRemove(selected.toList()); selected.clear() }) { Icon(Icons.Filled.PlaylistRemove, "Remove from list") }
                     FilledIconButton(onClick = { player.play(ordered(tracks, selected)); selected.clear() }) { Icon(Icons.Filled.PlayArrow, "Play selected") }
                 }
             }
@@ -222,6 +227,14 @@ fun BrowseScreen(app: DrsApp, player: PlayerConnection, ui: PlayerUi, modifier: 
     val nodes = remember(st.version, id, if (id == Ids.CONTINUE) posVersion else 0) { app.browse(app.index.current, id) }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Remove all?") },
+        text = { Text("Empties the Continue listening list. The recordings and their saved positions are kept; a recording comes back when you play it again.") },
+        confirmButton = { TextButton(onClick = { app.positions.hide(app.positions.unfinished()); confirmClear = false }) { Text("Remove all") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+    )
 
     Column(modifier) {
         TopAppBar(
@@ -231,6 +244,7 @@ fun BrowseScreen(app: DrsApp, player: PlayerConnection, ui: PlayerUi, modifier: 
                 if (stack.size > 1) IconButton(onClick = { stack = stack.dropLast(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             },
             actions = {
+                if (id == Ids.CONTINUE && nodes.isNotEmpty()) IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.ClearAll, "Remove all") }
                 if (st.busy) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
                 else IconButton(onClick = { app.scope.launch { app.index.refresh() } }) { Icon(Icons.Filled.Refresh, "Refresh") }
             },
@@ -239,6 +253,7 @@ fun BrowseScreen(app: DrsApp, player: PlayerConnection, ui: PlayerUi, modifier: 
         NodeList(
             app, player, ui, nodes, onFolder = { stack = stack + it.id }, Modifier.weight(1f),
             empty = if (st.tracks == 0) (if (st.busy) "Loading index…" else "No index yet – set the token in Settings") else if (id == Ids.CONTINUE) "No unfinished recordings" else "Empty folder",
+            onRemove = if (id == Ids.CONTINUE) app.positions::hide else null,
         )
     }
 }
