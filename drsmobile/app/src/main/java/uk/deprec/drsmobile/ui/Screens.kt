@@ -215,7 +215,8 @@ fun BrowseScreen(app: DrsApp, player: PlayerConnection, ui: PlayerUi, modifier: 
     val st by app.index.state.collectAsStateWithLifecycle()
     var stack by rememberSaveable { mutableStateOf(listOf(Ids.ROOT)) }
     val id = stack.last()
-    val nodes = remember(st.version, id) { app.index.current.children(id) }
+    val posVersion by app.positions.version.collectAsStateWithLifecycle()
+    val nodes = remember(st.version, id, if (id == Ids.CONTINUE) posVersion else 0) { app.browse(app.index.current, id) }
     val scope = rememberCoroutineScope()
     BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
 
@@ -234,7 +235,7 @@ fun BrowseScreen(app: DrsApp, player: PlayerConnection, ui: PlayerUi, modifier: 
         st.error?.let { Text("Index: $it", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         NodeList(
             app, player, ui, nodes, onFolder = { stack = stack + it.id }, Modifier.weight(1f),
-            empty = if (st.tracks == 0) (if (st.busy) "Loading index…" else "No index yet – set the token in Settings") else "Empty folder",
+            empty = if (st.tracks == 0) (if (st.busy) "Loading index…" else "No index yet – set the token in Settings") else if (id == Ids.CONTINUE) "No unfinished recordings" else "Empty folder",
         )
     }
 }

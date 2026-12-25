@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -99,6 +101,12 @@ class PlaybackService : MediaLibraryService() {
                 delay(2_000)
                 trackProgress(persist = true)
             }
+        }
+        // Positions are saved every 2 s; tell Android Auto only when the "Continue listening" list itself changes.
+        scope.launch {
+            app.positions.version.map { app.browse(app.index.awaitLoaded(), Ids.CONTINUE).map { it.id } }
+                .distinctUntilChanged()
+                .collect { session.notifyChildrenChanged(Ids.CONTINUE, it.size, null) }
         }
     }
 
@@ -294,7 +302,7 @@ class PlaybackService : MediaLibraryService() {
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
             page: Int, pageSize: Int, params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
-            val all = app.index.awaitLoaded().children(parentId).map { it.toMediaItem() }
+            val all = app.browse(app.index.awaitLoaded(), parentId).map { it.toMediaItem() }
             LibraryResult.ofItemList(page(all, page, pageSize), params)
         }
 

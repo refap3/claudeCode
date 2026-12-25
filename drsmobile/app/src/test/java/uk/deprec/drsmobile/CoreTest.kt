@@ -44,7 +44,7 @@ class CoreTest {
     ))
 
     @Test fun browseTree() {
-        assertEquals(listOf("Years", "CLONE", "Special"), tree.children(Ids.ROOT).map { it.title })
+        assertEquals(listOf("Continue listening", "Years", "CLONE", "Special"), tree.children(Ids.ROOT).map { it.title })
         assertEquals(listOf("d:/2026/"), tree.children(Ids.YEARS).map { it.id }) // 2007 is WMA-only → hidden
         assertEquals(listOf("d:/1601/", "d:/special/"), tree.children(Ids.SPECIAL).map { it.id })
         assertEquals(listOf("08-Amy Winehouse .mp3", "02-Literatur .mp3"),
@@ -54,7 +54,22 @@ class CoreTest {
         assertEquals(listOf("08-1710-Amy Winehouse .mp3", "08-0603-Nachtmusik .mp3"),
             tree.children(days[0].id).filterIsInstance<Node.Track>().map { Paths.name(it.path) })
         assertEquals(days[0].id, tree.parentId("/CLONE/2026/12/08-1710-Amy Winehouse .mp3"))
-        assertEquals(5, tree.children(Ids.ROOT).size + 2)
+        assertTrue(tree.children(Ids.ROOT).size <= 4) // Android Auto shows no more
+    }
+
+    @Test fun continueListening() {
+        val old = Progress.parse("600000,3600000,0") // written before v1.2: no timestamp
+        assertEquals(Progress(600_000, 3_600_000, false, 0), old)
+        assertEquals(Progress(1, 2, true, 3), Progress.parse(Progress(1, 2, true, 3).toString()))
+        val all = mapOf(
+            "old" to old,
+            "yesterday" to Progress(60_000, 3_600_000, false, 1_000),
+            "today" to Progress(60_000, 0, false, 2_000),
+            "finished" to Progress(0, 3_600_000, true, 3_000),
+            "sampled" to Progress(12_000, 3_600_000, false, 3_000),
+            "at the end" to Progress(3_595_000, 3_600_000, false, 3_000),
+        )
+        assertEquals(listOf("today", "yesterday", "old"), Progress.unfinished(all))
     }
 
     @Test fun searchScopes() {

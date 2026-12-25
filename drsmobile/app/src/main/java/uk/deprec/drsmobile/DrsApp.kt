@@ -45,7 +45,13 @@ class DrsApp : Application() {
         scope.launch(Dispatchers.IO) { runCatching { downloads.cleanup() } }
     }
 
+    /** [Tree.children] plus the position-dependent "Continue listening" folder. */
+    fun browse(tree: Tree, id: String): List<Node> =
+        if (id == Ids.CONTINUE) positions.unfinished().asSequence().mapNotNull(tree::track).take(CONTINUE_MAX).toList()
+        else tree.children(id)
+
     companion object {
+        const val CONTINUE_MAX = 20
         const val CACHE_BYTES = 2L * 1024 * 1024 * 1024
     }
 }

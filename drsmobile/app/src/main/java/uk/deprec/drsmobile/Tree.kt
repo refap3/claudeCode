@@ -21,13 +21,15 @@ sealed class Node {
 
 /**
  * Browse ids, shared by the phone UI and Android Auto:
- *  root → years | d:/CLONE/ | special
+ *  root → continue | years | d:/CLONE/ | special   (Android Auto shows at most 4 root entries)
+ *  continue              unfinished recordings, filled by DrsApp.browse() because it depends on playback positions
  *  d:<dir path>          real folder
  *  day:<DD>:<month path> one day of a (big) CLONE month
  *  t:<file path>         a track
  */
 object Ids {
     const val ROOT = "root"
+    const val CONTINUE = "continue"
     const val YEARS = "years"
     const val SPECIAL = "special"
     const val CLONE = "d:/CLONE/"
@@ -78,6 +80,7 @@ class Tree(val entries: List<Entry>) {
 
     fun children(id: String): List<Node> = when {
         id == Ids.ROOT -> listOf(
+            Node.Folder(Ids.CONTINUE, "Continue listening", "Unfinished recordings"),
             Node.Folder(Ids.YEARS, "Years", tracks(subDirs("/").filter { Paths.isYearTop(Paths.top(it.path)) }.sumOf { count(it.path) })),
             Node.Folder(Ids.CLONE, "CLONE", tracks(count("/CLONE/"))),
             Node.Folder(Ids.SPECIAL, "Special", tracks(specialDirs().sumOf { count(it.path) } + tracksIn("/").size)),
@@ -111,6 +114,7 @@ class Tree(val entries: List<Entry>) {
 
     fun title(id: String): String = when {
         id == Ids.ROOT -> "drsMOBILE"
+        id == Ids.CONTINUE -> "Continue listening"
         id == Ids.YEARS -> "Years"
         id == Ids.SPECIAL -> "Special"
         id.startsWith("day:") -> { val m = YEAR_MONTH.find(id.substring(7))?.groupValues; if (m != null) "${m[1]}-${m[2]}-${id.substring(4, 6)}" else id }

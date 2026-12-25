@@ -5,6 +5,10 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
 
 ## Features
 
+- **Continue listening**: first entry in the browse list, on the phone and in Android Auto. Holds the last 20 recordings that
+  were started but not finished, last played first; tapping one continues at the saved position. Under 30 s played counts as
+  sampling and is not listed; finished recordings drop out. On the phone the rest of this list is queued after the pick, in
+  the car the rest of the recording's own folder.
 - **Browse**: Years (2006–2026 → month → tracks), CLONE (year → month → day → tracks), Special (Ilias, special, 1601). Newest first.
 - **Select & play**: tapping a track plays its list from that track on. Long-press starts multi-select; the selection bar has
   *Play* (replaces the queue), *Add to queue*, *Download*, *Select all*.
@@ -22,7 +26,7 @@ Android app (phone + Android Auto) for playing the radio recordings archive at
 - **Download**: a full local copy (*Download* in the selection bar, or *Download whole track* in the player). It plays offline
   and is **deleted automatically once played to the end**. Unplayed downloads older than 30 days are also removed.
   Downloads resume after a connection drop (HTTP Range).
-- **Android Auto**: the same Years / CLONE / Special tree, a partly/fully played marker, and voice search
+- **Android Auto**: the same Continue listening / Years / CLONE / Special tree, a partly/fully played marker, and voice search
   ("play *Nachtmusik* on drsMOBILE"). If you pick a single track in the car, the rest of its folder is queued too, so next/previous work.
 
 - **Cover art**: each recording gets an image found on the web by its title. Sources in order: German Wikipedia
@@ -127,7 +131,7 @@ It runs on the archive server (copy to `C:\drstools\`, ffmpeg auto-downloaded to
 ```powershell
 .\wma2mp3.ps1 -DryRun                # count / size / free space, no changes
 .\wma2mp3.ps1 -Limit 3               # test 3 files
-.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + duration ±2 s)
+.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + duration ±2 s, start offset removed)
 ```
 
 - CBR bitrate matched to the source: ≤100 kbps WMA (2006–2013, 64 kbps) → 96 kbps MP3, otherwise 128 kbps.

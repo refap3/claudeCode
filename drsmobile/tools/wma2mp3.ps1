@@ -5,7 +5,7 @@
 .DESCRIPTION
   Runs on the archive server (Windows PowerShell 5+). ffmpeg runs at Idle priority. For every *.wma under -Root:
     - target: same folder, same name, .mp3  (skipped if it already exists -> resumable)
-    - ffmpeg -> <name>.mp3.part, verified (exit code 0 + duration within 2 s of the source), then renamed
+    - ffmpeg -> <name>.mp3.part, verified (exit code 0 + duration within 2 s of the source, start offset removed), then renamed
     - timestamps copied from the WMA, so the IIS listing / app sorting stay the same
     - tags kept (-map_metadata 0); CBR bitrate matched to the source: <=100 kbps -> -LowKbps (96), else -HighKbps (128)
   Originals are kept unless -DeleteWma is given (then each WMA is deleted only after its MP3 verified OK).
@@ -60,11 +60,17 @@ function Get-FfmpegDir {
   return 'C:\ffmpeg\bin'
 }
 
+# Real audio length: many WMAs start at 0.6-4.6 s instead of 0, and the header duration includes that offset.
 function Get-Duration($ffprobe, $file) {
-  $out = & $ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$file" 2>$null
-  $d = 0.0
-  if ([double]::TryParse(($out | Select-Object -First 1), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }
-  return -1
+  $v = @{}
+  foreach ($line in (& $ffprobe -v error -show_entries format=start_time,duration -of default=nw=1 "$file" 2>$null)) {
+    $k, $val = $line.Split('=', 2)
+    $d = 0.0
+    if ([double]::TryParse($val, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { $v[$k] = $d }
+  }
+  if (-not $v.ContainsKey('duration')) { return -1 }
+  if ($v.ContainsKey('start_time')) { return $v['duration'] - $v['start_time'] }
+  return $v['duration']
 }
 
 function Get-Kbps($ffprobe, $file) {
@@ -76,13 +82,13 @@ function Get-Kbps($ffprobe, $file) {
 
 function Get-FreeGB { [Math]::Round((Get-PSDrive ($Root.Substring(0, 1))).Free / 1GB, 1) }
 
-# ---- collect work ----
+# ---- collect work ----  (-LiteralPath throughout: names like 'X[2].wma' are wildcards otherwise)
 $all = Get-ChildItem -Path $Root -Recurse -Filter *.wma -File | Where-Object { $_.FullName -notmatch '\\CLONE\\' } | Sort-Object FullName
-$todo = @($all | Where-Object { -not (Test-Path ([IO.Path]::ChangeExtension($_.FullName, '.mp3'))) })
+$todo = @($all | Where-Object { -not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($_.FullName, '.mp3'))) })
 if ($Limit -gt 0) { $todo = @($todo | Select-Object -First $Limit) }
 $gb = [Math]::Round(($todo | Measure-Object Length -Sum).Sum / 1GB, 1)
 Write-Host ("WMA total: {0}  already converted: {1}  to do now: {2} ({3} GB)  free on drive: {4} GB  jobs: {5}" -f `
-  $all.Count, ($all.Count - @($all | Where-Object { -not (Test-Path ([IO.Path]::ChangeExtension($_.FullName, '.mp3'))) }).Count), $todo.Count, $gb, (Get-FreeGB), $Jobs)
+  $all.Count, ($all.Count - @($all | Where-Object { -not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($_.FullName, '.mp3'))) }).Count), $todo.Count, $gb, (Get-FreeGB), $Jobs)
 if ($DryRun) { $todo | Select-Object -First 20 FullName, @{n = 'MB'; e = { [Math]::Round($_.Length / 1MB) } } | Format-Table -AutoSize; return }
 if ($todo.Count -eq 0) { return }
 
@@ -101,16 +107,16 @@ function Finish($wma, $proc) {
   $mp3 = [IO.Path]::ChangeExtension($wma.FullName, '.mp3')
   $part = "$mp3.part"
   $src = Get-Duration $ffprobe $wma.FullName
-  $dst = if (Test-Path $part) { Get-Duration $ffprobe $part } else { -1 }
+  $dst = if (Test-Path -LiteralPath $part) { Get-Duration $ffprobe $part } else { -1 }
   if ($proc.ExitCode -eq 0 -and $dst -gt 0 -and ($src -le 0 -or [Math]::Abs($src - $dst) -le 2)) {
-    Move-Item $part $mp3 -Force
-    $f = Get-Item $mp3
+    Move-Item -LiteralPath $part -Destination $mp3 -Force
+    $f = Get-Item -LiteralPath $mp3
     $f.CreationTime = $wma.CreationTime; $f.LastWriteTime = $wma.LastWriteTime
     $script:ok++
     Log 'OK' $wma.FullName ("{0:F0}s  {1:F1}->{2:F1} MB" -f $dst, ($wma.Length / 1MB), ($f.Length / 1MB))
-    if ($DeleteWma) { Remove-Item $wma.FullName -Force; Log 'DELETED' $wma.FullName '' }
+    if ($DeleteWma) { Remove-Item -LiteralPath $wma.FullName -Force; Log 'DELETED' $wma.FullName '' }
   } else {
-    if (Test-Path $part) { Remove-Item $part -Force }
+    if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
     $script:fail++
     Log 'FAIL' $wma.FullName "exit=$($proc.ExitCode) src=$src dst=$dst"
   }
