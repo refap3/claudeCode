@@ -1,7 +1,7 @@
 # drsMOBILE
 
-Android app (phone + Android Auto) for playing the radio recordings archive at
-`https://drsdown.deprec.uk/` (IIS directory listing behind Cloudflare Access).
+Android app (phone + Android Auto) for playing a private radio recordings archive
+(IIS directory listing behind Cloudflare Access). The server address is not in this repo; it is entered in the app.
 
 ## Features
 
@@ -64,7 +64,7 @@ PNG/PDF/TXT are hidden too.
 ## Setup on the phone
 
 1. Install the APK (sideload: `./build install` with USB/wireless debugging, or copy `app-release.apk` to the phone).
-2. On first start you land on **Settings**: enter `CF-Access-Client-Id` and `CF-Access-Client-Secret`, then tap **Save & load index**.
+2. On first start you land on **Settings**: enter the server address (Base URL, `https://…`), `CF-Access-Client-Id` and `CF-Access-Client-Secret`, then tap **Save & load index**.
    The full scan takes about 20 s. The secret is stored encrypted with an Android Keystore key; it is not in the APK or the repo.
 3. **Android Auto** shows sideloaded apps only after you enable *Unknown sources*: in the Android Auto settings, tap *Version*
    10× to unlock developer mode, then ⋮ → *Developer settings* → **Unknown sources**.
@@ -169,6 +169,6 @@ It runs on the archive server (copy to `C:\drstools\`, ffmpeg auto-downloaded to
 - ffmpeg runs at Idle priority (2-core server also records); resumable (existing MP3s are skipped); stops below 15 GB free.
 - Timestamps and tags are copied; log in `T:\tempWMrecordaRECORDINGS\wma2mp3.log`.
 - The 2026-12 run is the scheduled task `WMA2MP3` (SYSTEM, at boot +5 min, no time limit), so it survives reboots.
-- copyparty (`cp.deprec.uk`, same tree, same Cloudflare token) cannot transcode (no ffmpeg on its PATH) and is not used by
+- copyparty (second web server on the same tree, same Cloudflare token) cannot transcode (no ffmpeg on its PATH) and is not used by
   the app. Since 2026-12-24 its `start_copyparty.bat` runs `copyparty-sfx.py -v .::r` (read-only; before: anonymous read+write).
 - After it finishes, run **Settings → Full re-scan** in the app: old years are only re-crawled by the weekly full scan.

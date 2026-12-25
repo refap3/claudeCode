@@ -351,7 +351,7 @@ fun SettingsScreen(app: DrsApp, modifier: Modifier) {
 
     LazyColumn(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Server", style = MaterialTheme.typography.titleLarge) }
-        item { OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Base URL") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)) }
+        item { OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Base URL (https://…)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)) }
         item { OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), label = { Text("CF-Access-Client-Id") }, singleLine = true) }
         item {
             OutlinedTextField(

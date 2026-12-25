@@ -26,7 +26,7 @@ class Settings(context: Context) {
     val credentials: StateFlow<Credentials> = _creds
 
     private fun load() = Credentials(
-        baseUrl = prefs.getString("baseUrl", DEFAULT_URL) ?: DEFAULT_URL,
+        baseUrl = prefs.getString("baseUrl", "") ?: "",
         clientId = prefs.getString("clientId", "") ?: "",
         clientSecret = prefs.getString("secret", null)?.let { runCatching { decrypt(it) }.getOrNull() } ?: "",
     )
@@ -68,7 +68,6 @@ class Settings(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_URL = "https://drsdown.deprec.uk"
         private const val ALIAS = "drsmobile-cf"
     }
 }
