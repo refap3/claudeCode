@@ -170,7 +170,7 @@ It runs on the archive server (copy to `C:\drstools\`, ffmpeg auto-downloaded to
 ```powershell
 .\wma2mp3.ps1 -DryRun                # count / size / free space, no changes
 .\wma2mp3.ps1 -Limit 3               # test 3 files
-.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + duration ±2 s, start offset removed)
+.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + at least 97 % of the WMA's stated length)
 ```
 
 - CBR bitrate matched to the source: ≤100 kbps WMA (2006–2013, 64 kbps) → 96 kbps MP3, otherwise 128 kbps.

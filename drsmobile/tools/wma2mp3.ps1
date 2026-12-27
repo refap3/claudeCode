@@ -5,7 +5,7 @@
 .DESCRIPTION
   Runs on the archive server (Windows PowerShell 5+). ffmpeg runs at Idle priority. For every *.wma under -Root:
     - target: same folder, same name, .mp3  (skipped if it already exists -> resumable)
-    - ffmpeg -> <name>.mp3.part, verified (exit code 0 + duration within 2 s of the source, start offset removed), then renamed
+    - ffmpeg -> <name>.mp3.part, verified (exit code 0 + at least -MinPart of the source's duration, start offset removed), then renamed
     - timestamps copied from the WMA, so the IIS listing / app sorting stay the same
     - tags kept (-map_metadata 0); CBR bitrate matched to the source: <=100 kbps -> -LowKbps (96), else -HighKbps (128)
   Originals are kept unless -DeleteWma is given (then each WMA is deleted only after its MP3 verified OK).
@@ -25,6 +25,7 @@ param(
   [int]$Limit = 0,
   [int]$LowKbps = 96,              # MP3 bitrate for <=100 kbps sources (the 64 kbps WMAs 2006-2013)
   [int]$HighKbps = 128,            # MP3 bitrate for everything above (the 128 kbps WMAs 2014-2017)
+  [double]$MinPart = 0.97,         # MP3 must have this part of the WMA's stated length; damaged WMAs state more than they hold
   [int]$MinFreeGB = 15,
   [string]$FfmpegDir = 'C:\ffmpeg\bin',
   [switch]$DryRun,
@@ -108,7 +109,7 @@ function Finish($wma, $proc) {
   $part = "$mp3.part"
   $src = Get-Duration $ffprobe $wma.FullName
   $dst = if (Test-Path -LiteralPath $part) { Get-Duration $ffprobe $part } else { -1 }
-  if ($proc.ExitCode -eq 0 -and $dst -gt 0 -and ($src -le 0 -or [Math]::Abs($src - $dst) -le 2)) {
+  if ($proc.ExitCode -eq 0 -and $src -gt 0 -and $dst -ge $src * $MinPart) {
     Move-Item -LiteralPath $part -Destination $mp3 -Force
     $f = Get-Item -LiteralPath $mp3
     $f.CreationTime = $wma.CreationTime; $f.LastWriteTime = $wma.LastWriteTime
