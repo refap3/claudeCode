@@ -54,6 +54,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as DrsApp).scanLatest()
+    }
+
     override fun onDestroy() {
         player.release()
         super.onDestroy()

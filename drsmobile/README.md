@@ -88,7 +88,10 @@ sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "extras;googl
 ## Index refresh
 
 - The index is cached on the phone, so search and browse work offline.
-- On app start it runs a *quick update*: CLONE, the newest year, the special folders and any new top-level folder (a few seconds).
+- Every time the app is opened (also from the background) or Android Auto connects, it scans the **latest month** of the years and
+  of CLONE, where new recordings arrive: 2 small requests, at most once a minute. A new month's folder is found by the calendar.
+  Without a connection the cached index stays.
+- When Android starts the app from scratch, it then also runs a *quick update*: CLONE, the newest year, the special folders and any new top-level folder (a few seconds).
 - A full re-scan runs automatically once a week, or on demand under Settings → *Full re-scan*.
 - The ⟳ button in Browse runs a quick update.
 
@@ -105,7 +108,7 @@ sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platforms;an
 ```sh
 ./build            # release APK -> app/build/outputs/apk/release/app-release.apk (~2.3 MB)
 ./build install    # build + adb install -r on the connected phone
-./build test       # unit tests (listing parser, path encoding, tree, search scopes, buffered range, names in titles)
+./build test       # unit tests (listing parser, path encoding, tree, search scopes, buffered range, names in titles, latest month)
 
 # real cover-art lookups for titles in a file (one per line) -> titles.txt.out: requests, picture URL, title
 ART_TITLES=$PWD/titles.txt ./gradlew cleanTestDebugUnitTest testDebugUnitTest --tests '*ArtNamesTest.live'
@@ -143,7 +146,7 @@ fragments, so prefetched audio is playable at once. (Media3 honours the fragment
 The prefetcher stores each file's total length (HEAD request) before its first byte. Without it, a queued track whose start
 was already prefetched played with an unknown duration (bug before v1.3). Cache entries without a length are dropped at start.
 
-Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.6 (Android)`.
+Every request carries `CF-Access-Client-Id` / `CF-Access-Client-Secret` and the User-Agent `drsMOBILE/1.7 (Android)`.
 Cloudflare blocks e.g. Python's default UA. Redirects are not followed: a 302 means Cloudflare wants a login, which is
 reported as an error, so the index is never replaced by a login page.
 

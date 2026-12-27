@@ -44,9 +44,17 @@ class DrsApp : Application() {
         downloads = Downloads(this)
         scope.launch {
             index.loadFromDisk()
-            if (settings.credentials.value.complete) index.refresh()
+            if (settings.credentials.value.complete) {
+                index.scanLatest() // new recordings first, the wider update takes longer
+                index.refresh()
+            }
         }
         scope.launch(Dispatchers.IO) { runCatching { downloads.cleanup() } }
+    }
+
+    /** Looks for new recordings; called whenever the app is opened or Android Auto connects. */
+    fun scanLatest() {
+        if (settings.credentials.value.complete) scope.launch { index.scanLatest() }
     }
 
     /** [Tree.children] plus the position-dependent "Continue listening" folder. */

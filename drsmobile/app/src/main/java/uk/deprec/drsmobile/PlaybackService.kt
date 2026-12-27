@@ -33,6 +33,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.time.YearMonth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +41,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
@@ -115,6 +117,18 @@ class PlaybackService : MediaLibraryService() {
             app.positions.version.map { app.browse(app.index.awaitLoaded(), Ids.CONTINUE).map { it.id } }
                 .distinctUntilChanged()
                 .collect { session.notifyChildrenChanged(Ids.CONTINUE, it.size, null) }
+        }
+        // New recordings found: refresh the lists Android Auto may be showing.
+        scope.launch {
+            app.index.awaitLoaded()
+            app.index.state.map { it.version }.distinctUntilChanged().drop(1).collect {
+                val tree = app.index.current
+                val months = Latest.folders(tree.entries, YearMonth.now())
+                val ids = listOf(Ids.ROOT, Ids.YEARS, Ids.CLONE) + months.flatMap { m ->
+                    listOf(Ids.dir(Paths.parent(m)), Ids.dir(m)) + tree.children(Ids.dir(m)).filterIsInstance<Node.Folder>().map { it.id }
+                }
+                for (id in ids.distinct()) session.notifyChildrenChanged(id, tree.children(id).size, null)
+            }
         }
     }
 
@@ -337,6 +351,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onGetLibraryRoot(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            app.scanLatest()
             val extras = Bundle().apply {
                 putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
                 putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)

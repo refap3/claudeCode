@@ -151,7 +151,7 @@ class Artwork(context: Context) {
     companion object {
         private const val TAG = "Artwork"
         private const val AUTHORITY = "uk.deprec.drsmobile.art" // as in the manifest
-        private const val UA = "drsMOBILE/1.6 (personal Android radio archive player)"
+        private const val UA = "drsMOBILE/1.7 (personal Android radio archive player)"
         private const val MISS = "-miss:"
         private const val MISS_TTL = 30L * 24 * 3600 * 1000
         private const val FALLBACK_KEY = "#fallback"

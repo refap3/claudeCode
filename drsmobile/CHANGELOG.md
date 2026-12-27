@@ -3,6 +3,11 @@
 Newest first. The installed version is shown at the bottom of the app's Settings.
 Every new version gets an entry here in the same commit; `./build` stops if the current version has none.
 
+## 1.7.0 (2026-12-27)
+
+- **New:** every time the app is opened, or Android Auto connects, it checks the latest month (years and CLONE) for new
+  recordings. Before, this only happened when Android had to start the app from scratch, not when it was still in the background.
+
 ## 1.6.1 (2026-12-25)
 
 - **Changed:** the server address is no longer built into the app. It is entered in Settings, like the access token.

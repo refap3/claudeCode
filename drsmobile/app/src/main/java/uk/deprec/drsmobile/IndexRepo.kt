@@ -1,6 +1,7 @@
 package uk.deprec.drsmobile
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -18,6 +19,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.time.YearMonth
+import java.util.concurrent.atomic.AtomicLong
 
 data class IndexState(
     val busy: Boolean = false,
@@ -105,6 +108,42 @@ class IndexRepo(context: Context, private val http: Http) {
         }
     }
 
+    private val lastScan = AtomicLong(-SCAN_PAUSE)
+
+    /**
+     * Lists only the latest month of the years and of CLONE, where new recordings arrive (2 requests). Called whenever the
+     * app is opened or Android Auto connects, at most once a minute. Fails silently: the cached index stays as it is.
+     */
+    suspend fun scanLatest() {
+        loaded.await()
+        val now = SystemClock.elapsedRealtime()
+        val last = lastScan.get()
+        if (now - last < SCAN_PAUSE || !lastScan.compareAndSet(last, now)) return
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                try {
+                    val old = tree.entries
+                    var list = old
+                    for (dir in Latest.folders(old, YearMonth.now())) {
+                        val known = old.any { it.path == dir }
+                        val fresh = try { crawl(listOf(dir)) } catch (e: IOException) { if (known) throw e else continue }
+                        if (fresh.isNotEmpty()) list = Latest.merge(list, dir, fresh)
+                    }
+                    Log.i(TAG, "latest month scanned: ${list.size - old.size} new entries")
+                    if (list.toSet() != old.toSet()) {
+                        save(list, _state.value.lastFull)
+                        publish(list, _state.value.lastFull, System.currentTimeMillis(), null)
+                    } else if (old.isNotEmpty()) {
+                        _state.value = _state.value.copy(lastRefresh = System.currentTimeMillis(), error = null)
+                    }
+                } catch (e: IOException) {
+                    Log.w(TAG, "scan of the latest month failed", e)
+                    lastScan.set(-SCAN_PAUSE) // offline: try again next time
+                }
+            }
+        }
+    }
+
     private fun publish(list: List<Entry>, lastFull: Long, lastRefresh: Long, error: String?) {
         tree = Tree(list)
         _state.value = IndexState(false, tree.trackCount, lastFull, lastRefresh, error, _state.value.version + 1)
@@ -147,6 +186,7 @@ class IndexRepo(context: Context, private val http: Http) {
 
     companion object {
         private const val TAG = "IndexRepo"
+        private const val SCAN_PAUSE = 60_000L
         private const val WEEK = 7L * 24 * 3600 * 1000
     }
 }

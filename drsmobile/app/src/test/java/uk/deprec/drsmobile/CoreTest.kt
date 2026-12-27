@@ -70,6 +70,25 @@ class CoreTest {
         assertTrue(tree.children(Ids.ROOT).size <= 4) // Android Auto shows no more
     }
 
+    @Test fun latestMonth() {
+        fun at(y: Int, m: Int) = Latest.folders(tree.entries, java.time.YearMonth.of(y, m))
+        assertEquals(listOf("/2026/12/", "/CLONE/2026/12/"), at(2026, 12))
+        // new month / year: the old one may still have got a last recording
+        assertEquals(listOf("/2026/12/", "/2027/01/", "/CLONE/2026/12/", "/CLONE/2027/01/"), at(2027, 1))
+        assertEquals(listOf("/2026/12/", "/CLONE/2026/12/"), at(2026, 11)) // wrong phone clock
+        assertEquals(emptyList<String>(), Latest.folders(emptyList(), java.time.YearMonth.of(2026, 12)))
+
+        val dec = listOf(Entry("/2026/12/27-Neu .mp3", false, 1), Entry("/2026/12/08-Amy Winehouse .mp3", false, 1))
+        val t = Tree(Latest.merge(tree.entries, "/2026/12/", dec))
+        assertEquals(listOf("27-Neu .mp3", "08-Amy Winehouse .mp3"),
+            t.children("d:/2026/12/").filterIsInstance<Node.Track>().map { Paths.name(it.path) })
+        assertEquals(tree.trackCount, t.trackCount) // one added, one gone, everything else kept
+
+        val jan = Tree(Latest.merge(tree.entries, "/2027/01/", listOf(Entry("/2027/01/01-Neujahr .mp3", false, 1))))
+        assertEquals(listOf("d:/2027/", "d:/2026/"), jan.children(Ids.YEARS).map { it.id })
+        assertEquals(1, jan.children("d:/2027/01/").size)
+    }
+
     @Test fun continueListening() {
         val old = Progress.parse("600000,3600000,0") // written before v1.2: no timestamp
         assertEquals(Progress(600_000, 3_600_000, false, 0), old)
