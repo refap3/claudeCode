@@ -370,7 +370,7 @@ fun SettingsScreen(app: DrsApp, modifier: Modifier) {
         item {
             val df = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
             Column {
-                Text("${st.tracks} playable tracks (WMA hidden)")
+                Text("${st.tracks} playable MP3 tracks")
                 Text("Last full scan: " + if (st.lastFull > 0) df.format(Date(st.lastFull)) else "never", style = MaterialTheme.typography.bodySmall)
                 Text("Last update: " + if (st.lastRefresh > 0) df.format(Date(st.lastRefresh)) else "never", style = MaterialTheme.typography.bodySmall)
                 if (st.busy) Text("Scanning server…", color = MaterialTheme.colorScheme.primary)

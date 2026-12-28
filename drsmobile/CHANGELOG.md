@@ -3,6 +3,10 @@
 Newest first. The installed version is shown at the bottom of the app's Settings.
 Every new version gets an entry here in the same commit; `./build` stops if the current version has none.
 
+## 1.7.1 (2026-12-28)
+
+- **Changed:** Settings shows "… playable MP3 tracks"; the note about hidden WMA files is gone, since all are converted.
+
 ## 1.7.0 (2026-12-27)
 
 - **New:** every time the app is opened, or Android Auto connects, it checks the latest month (years and CLONE) for new

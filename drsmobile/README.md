@@ -60,8 +60,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md)
 - **Version**: shown at the bottom of Settings.
 - **Titles**: the recorder's `_` substitutes are shown as `:`/`'` ("Gauss: Essayist", "L'Enfance", "15:54").
 
-WMA files are **hidden**: Android can't decode WMA. The archive's WMAs were converted to MP3 in December 2026 (see below). Folders that only hold WMA don't appear.
-PNG/PDF/TXT are hidden too.
+Only audio files are listed; PNG/PDF/TXT are left out. So is WMA, which Android can't decode, but the archive has none left (see below).
 
 ## Setup on the phone
 
