@@ -59,6 +59,7 @@ First version, for phone and Android Auto.
 
 ## Tools (not part of the app)
 
+- **2026-12-28:** `tools/wma2mp3.ps1` removed: all WMA recordings are converted.
 - **2026-12-27:** `tools/wma2mp3.ps1` accepts an MP3 with at least 97 % of the WMA's stated length (was: within 2 s). Damaged WMAs
   state a longer duration than they contain, so complete conversions were rejected.
 - **2026-12-25:** `tools/wma2mp3.ps1` no longer rejects good conversions because of the WMA start offset, and handles names containing `[ ]`.

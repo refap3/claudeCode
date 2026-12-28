@@ -60,7 +60,7 @@ Version history: [CHANGELOG.md](CHANGELOG.md)
 - **Version**: shown at the bottom of Settings.
 - **Titles**: the recorder's `_` substitutes are shown as `:`/`'` ("Gauss: Essayist", "L'Enfance", "15:54").
 
-WMA files (~3,500, mostly 2006–2015) are **hidden**: Android can't decode WMA. Folders that only hold WMA don't appear.
+WMA files are **hidden**: Android can't decode WMA. The archive's WMAs were converted to MP3 in December 2026 (see below). Folders that only hold WMA don't appear.
 PNG/PDF/TXT are hidden too.
 
 ## Setup on the phone
@@ -162,21 +162,10 @@ reported as an error, so the index is never replaced by a login page.
 - IIS rejects paths containing `+` (`allowDoubleEscaping=false`): `/2018/05/13-Kraeuterdorf Irschen ++ Salzburg …mp3` returns 404.
   Fix on the server (rename the file, or set `<requestFiltering allowDoubleEscaping="true"/>` in `web.config`).
 
-## WMA → MP3 conversion (server side)
+## WMA recordings
 
-`tools/wma2mp3.ps1` converts the archive's WMA recordings to MP3 next to the originals, so the app (which hides WMA) can play them.
-It runs on the archive server (copy to `C:\drstools\`, ffmpeg auto-downloaded to `C:\ffmpeg` if missing):
+The archive's 3,481 WMA recordings were converted to MP3 on the server from 2026-12-24 to 27, and the WMAs deleted. 3,474 were
+converted; the other 7 were stubs of a few KB without a recording. The conversion script (`tools/wma2mp3.ps1`) is no longer
+needed and was removed; it is still in the Git history (commit `749d4cc`).
 
-```powershell
-.\wma2mp3.ps1 -DryRun                # count / size / free space, no changes
-.\wma2mp3.ps1 -Limit 3               # test 3 files
-.\wma2mp3.ps1 -Jobs 2 -DeleteWma     # full run; each WMA deleted only after its MP3 verified (exit 0 + at least 97 % of the WMA's stated length)
-```
-
-- CBR bitrate matched to the source: ≤100 kbps WMA (2006–2013, 64 kbps) → 96 kbps MP3, otherwise 128 kbps.
-- ffmpeg runs at Idle priority (2-core server also records); resumable (existing MP3s are skipped); stops below 15 GB free.
-- Timestamps and tags are copied; log in `T:\tempWMrecordaRECORDINGS\wma2mp3.log`.
-- The 2026-12 run is the scheduled task `WMA2MP3` (SYSTEM, at boot +5 min, no time limit), so it survives reboots.
-- copyparty (second web server on the same tree, same Cloudflare token) cannot transcode (no ffmpeg on its PATH) and is not used by
-  the app. Since 2026-12-24 its `start_copyparty.bat` runs `copyparty-sfx.py -v .::r` (read-only; before: anonymous read+write).
-- After it finishes, run **Settings → Full re-scan** in the app: old years are only re-crawled by the weekly full scan.
+copyparty, a second web server on the same tree, is not used by the app. It runs read-only (`copyparty-sfx.py -v .::r`).
