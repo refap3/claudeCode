@@ -157,7 +157,7 @@ reported as an error, so the index is never replaced by a login page.
   (~150 MB/s); recordings go to the NAS after 3 months, which is a separate layer. The tunnel has two connectors that share the
   requests about 50:50. Median per complete MP3, from the IIS logs of 2026-12-23 to 25: NAS connector 3.5 MB/s, Raspberry Pi
   Zero 2 W on Wi-Fi 0.15–0.2 MB/s. Files already in Cloudflare's cache (4 h) come at 7–10 MB/s either way.
-  Until the slow connector is gone, use *Download* on Wi-Fi for recordings that buffer slowly.
+  Since 2026-12-28 the slow connector is only a standby that starts when the NAS is down, so all streams use the fast one.
 - IIS rejects paths containing `+` (`allowDoubleEscaping=false`): `/2018/05/13-Kraeuterdorf Irschen ++ Salzburg …mp3` returns 404.
   Fix on the server (rename the file, or set `<requestFiltering allowDoubleEscaping="true"/>` in `web.config`).
 
