@@ -38,6 +38,19 @@ open cmatrix.html         # or just open the file
 ```
 Windows: `cmatrix.cmd` (same options; uses Chrome or Edge), or double-click `cmatrix.html`.
 
+### 🔢 [421](./collatz421)
+
+Android app for the 3n+1 riddle (Collatz conjecture): enter any positive whole number, halve it when even, triple it and add 1 when odd, and watch it fall to 1.
+
+- Animated run with speed slider, pause and skip; live number, stats, graph and step list
+- Numbers up to 10 000 digits, random and famous start numbers, history
+
+**Quick start:**
+```bash
+cd collatz421
+./build install           # needs JDK 17 + Android SDK, phone connected with adb
+```
+
 ### 🔬 [Conway's Game of Life](./life)
 
 A terminal implementation of Conway's Game of Life with interactive controls and visualization.
